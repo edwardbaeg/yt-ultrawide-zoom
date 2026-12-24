@@ -10,7 +10,25 @@
   if (window.__ytuzLoaded) return;
   window.__ytuzLoaded = true;
 
-  const api = globalThis.browser ?? globalThis.chrome;
+  // Storage works in both builds: the extension uses browser/chrome.storage,
+  // the userscript uses its manager's GM.* (or legacy GM_*) value store.
+  function createStore() {
+    if (typeof GM !== 'undefined' && typeof GM?.getValue === 'function') {
+      return { get: (k) => GM.getValue(k), set: (k, v) => GM.setValue(k, v) };
+    }
+    if (typeof GM_getValue === 'function') {
+      return { get: async (k) => GM_getValue(k), set: async (k, v) => GM_setValue(k, v) };
+    }
+    const api = globalThis.browser ?? globalThis.chrome;
+    if (api?.storage?.local) {
+      return {
+        get: async (k) => (await api.storage.local.get(k))?.[k],
+        set: (k, v) => api.storage.local.set({ [k]: v }),
+      };
+    }
+    return { get: async () => undefined, set: async () => {} };
+  }
+  const store = createStore();
 
   // `ratio` is the aspect ratio of the picture inside the video file.
   // `null` means "use the screen's (player's) own ratio".
@@ -153,11 +171,10 @@
   // ---------- actions ----------
 
   function save() {
-    try {
-      api?.storage?.local.set({ presetId: state.presetId });
-    } catch {
-      // Storage is a nicety; zoom still works without it.
-    }
+    // Storage is a nicety; zoom still works without it.
+    Promise.resolve()
+      .then(() => store.set('presetId', state.presetId))
+      .catch(() => {});
   }
 
   function announce() {
@@ -422,14 +439,13 @@
 
   // Start up.
   state.videoId = currentVideoId();
-  try {
-    api?.storage?.local.get('presetId').then((saved) => {
-      if (saved?.presetId) state.presetId = getPreset(saved.presetId).id;
+  Promise.resolve()
+    .then(() => store.get('presetId'))
+    .then((saved) => {
+      if (saved) state.presetId = getPreset(saved).id;
       update();
-    }, () => {});
-  } catch {
-    // Ignore: falls back to the default preset.
-  }
+    })
+    .catch(() => {}); // falls back to the default preset
   ensure();
   setInterval(ensure, 1000);
 })();
