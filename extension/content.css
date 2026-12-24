@@ -16,6 +16,13 @@
 }
 
 /* Control-bar button */
+.ytuz-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: top;
+}
+
 .ytuz-button svg {
   pointer-events: none;
 }
@@ -55,7 +62,8 @@
   min-width: 220px;
   padding: 8px 0;
   border-radius: 12px;
-  background: rgba(28, 28, 28, 0.92);
+  background: rgba(28, 28, 28, 0.97);
+  backdrop-filter: blur(12px);
   color: #eee;
   font: 500 14px/1.2 "YouTube Noto", Roboto, Arial, Helvetica, sans-serif;
   text-shadow: 0 0 2px rgba(0, 0, 0, 0.5);

@@ -18,7 +18,7 @@ A Firefox extension that adds a zoom button to the YouTube player, so movies wit
 
 ## Development
 
-Requires Node.js and Firefox 140 or later.
+Requires Node.js and Firefox 140 or later, or a Firefox-based browser such as Zen.
 
 ```bash
 npm install
@@ -27,6 +27,8 @@ npm install
 ```bash
 npm start
 ```
+
+Using [Zen](https://zen-browser.app) instead of Firefox? Run `npm run start:zen`. It expects Zen at `/Applications/Zen.app`.
 
 `npm start` opens a fresh Firefox profile with the extension loaded at youtube.com. It reloads the extension whenever a file in `extension/` changes.
 

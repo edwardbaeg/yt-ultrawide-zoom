@@ -33,6 +33,7 @@
     player: '#movie_player',
     video: 'video.html5-main-video',
     rightControls: '.ytp-right-controls',
+    settingsButton: '.ytp-settings-button',
     fullscreenButton: '.ytp-fullscreen-button',
   };
 
@@ -220,12 +221,31 @@
 
   // ---------- control-bar button ----------
 
-  function createButton() {
-    const icon = svg('svg', { viewBox: '0 0 36 36', width: '100%', height: '100%', 'aria-hidden': 'true' }, [
+  // Match the neighbouring buttons' icons: YouTube's newer control bar uses
+  // fixed-size 24x24 icons, the classic one 36x36 icons that fill the button.
+  function createIcon() {
+    const ref = player?.querySelector(`${SEL.settingsButton} svg, ${SEL.fullscreenButton} svg`);
+    if (ref?.getAttribute('viewBox') === '0 0 24 24') {
+      return svg('svg', {
+        viewBox: '0 0 24 24',
+        width: ref.getAttribute('width') || '24',
+        height: ref.getAttribute('height') || '24',
+        'aria-hidden': 'true',
+      }, [
+        svg('rect', { class: 'ytuz-frame', x: '2', y: '6', width: '20', height: '12', rx: '2' }),
+        svg('path', { class: 'ytuz-arrows', d: 'M5 12l3-3v6z M19 12l-3-3v6z' }),
+        svg('path', { class: 'ytuz-bar', d: 'M8 12h8' }),
+      ]);
+    }
+    return svg('svg', { viewBox: '0 0 36 36', width: '100%', height: '100%', 'aria-hidden': 'true' }, [
       svg('rect', { class: 'ytuz-frame', x: '7', y: '12', width: '22', height: '12', rx: '1.5' }),
       svg('path', { class: 'ytuz-arrows', d: 'M10 18l3.5-3.5v7z M26 18l-3.5-3.5v7z' }),
       svg('path', { class: 'ytuz-bar', d: 'M13 18h10' }),
     ]);
+  }
+
+  function createButton() {
+    const icon = createIcon();
     const b = el('button', {
       class: 'ytp-button ytuz-button',
       type: 'button',
@@ -254,8 +274,12 @@
     if (!controls) return;
     if (button && controls.contains(button)) return;
     button ??= createButton();
+    // Right after the settings gear (inside its group in the newer control
+    // bar); otherwise just before fullscreen; otherwise at the end.
+    const settings = controls.querySelector(SEL.settingsButton);
     const fsButton = controls.querySelector(SEL.fullscreenButton);
-    if (fsButton?.parentNode) fsButton.parentNode.insertBefore(button, fsButton);
+    if (settings) settings.after(button);
+    else if (fsButton) fsButton.before(button);
     else controls.append(button);
     update();
   }
