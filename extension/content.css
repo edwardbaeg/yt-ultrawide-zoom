@@ -1,0 +1,153 @@
+/* YouTube Ultrawide Zoom: all classes are prefixed ytuz- */
+
+/* The zoom itself. It applies only in fullscreen and never during ads.
+   !important beats the inline styles YouTube writes on the video element. */
+#movie_player.ytuz-on.ytuz-fs:not(.ad-showing) video.html5-main-video {
+  transform: scale(var(--ytuz-scale, 1)) !important;
+  transform-origin: center center !important;
+}
+
+#movie_player.ytuz-fs video.html5-main-video {
+  transition: transform 160ms ease-out;
+}
+
+#movie_player.ytuz-on {
+  overflow: hidden;
+}
+
+/* Control-bar button */
+.ytuz-button svg {
+  pointer-events: none;
+}
+
+.ytuz-button .ytuz-frame {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  transition: fill 120ms;
+}
+
+.ytuz-button .ytuz-arrows {
+  fill: #fff;
+}
+
+.ytuz-button .ytuz-bar {
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.ytuz-button[aria-pressed="true"] .ytuz-frame {
+  fill: rgba(255, 255, 255, 0.25);
+}
+
+.ytuz-button[aria-pressed="true"] .ytuz-arrows {
+  fill: #ff4e45;
+}
+
+.ytuz-button[aria-pressed="true"] .ytuz-bar {
+  stroke: #ff4e45;
+}
+
+/* Preset menu, styled after YouTube's settings popup */
+.ytuz-menu {
+  position: absolute;
+  z-index: 1000;
+  min-width: 220px;
+  padding: 8px 0;
+  border-radius: 12px;
+  background: rgba(28, 28, 28, 0.92);
+  color: #eee;
+  font: 500 14px/1.2 "YouTube Noto", Roboto, Arial, Helvetica, sans-serif;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
+  user-select: none;
+}
+
+.ytuz-menu-title {
+  padding: 6px 16px 10px;
+  color: #aaa;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ytuz-menu-item,
+.ytuz-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.ytuz-menu-item {
+  cursor: pointer;
+}
+
+.ytuz-menu-item:hover,
+.ytuz-menu-item:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  outline: none;
+}
+
+.ytuz-check {
+  display: inline-block;
+  width: 16px;
+  text-align: center;
+}
+
+.ytuz-fine-label {
+  flex: 1;
+}
+
+.ytuz-fine-value {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ytuz-step {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ytuz-step:hover,
+.ytuz-step:focus-visible {
+  background: rgba(255, 255, 255, 0.25);
+  outline: none;
+}
+
+/* Brief on-screen badge, like YouTube's volume indicator */
+.ytuz-badge {
+  position: absolute;
+  top: 10%;
+  left: 50%;
+  z-index: 1000;
+  transform: translateX(-50%);
+  padding: 10px 18px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font: 500 18px/1.2 "YouTube Noto", Roboto, Arial, Helvetica, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms;
+}
+
+.ytuz-badge.ytuz-visible {
+  opacity: 1;
+}

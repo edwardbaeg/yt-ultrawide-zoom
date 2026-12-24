@@ -1,0 +1,411 @@
+// YouTube Ultrawide Zoom — content script.
+//
+// Adds a button to the YouTube player's control bar that zooms the video so a
+// letterboxed picture (black bars baked into a 16:9 file) fills an ultrawide
+// screen. Every control lives inside the player element, so it keeps working
+// in fullscreen, where the browser's toolbar popup can't be shown.
+(() => {
+  'use strict';
+
+  if (window.__ytuzLoaded) return;
+  window.__ytuzLoaded = true;
+
+  const api = globalThis.browser ?? globalThis.chrome;
+
+  // `ratio` is the aspect ratio of the picture inside the video file.
+  // `null` means "use the screen's (player's) own ratio".
+  const PRESETS = [
+    { id: 'fill', label: 'Fill screen', ratio: null },
+    { id: '2.39', label: '2.39 : 1', ratio: 2.39 },
+    { id: '2.35', label: '2.35 : 1', ratio: 2.35 },
+    { id: '2.00', label: '2.00 : 1', ratio: 2.0 },
+    { id: '1.85', label: '1.85 : 1', ratio: 1.85 },
+  ];
+  const DEFAULT_PRESET = 'fill';
+  const FINE_STEP = 0.02;
+  const FINE_MIN = 0.5;
+  const FINE_MAX = 2;
+  const BADGE_MS = 1200;
+
+  // Selectors for YouTube's own markup, kept together so they are easy to fix
+  // when YouTube changes its player.
+  const SEL = {
+    player: '#movie_player',
+    video: 'video.html5-main-video',
+    rightControls: '.ytp-right-controls',
+    fullscreenButton: '.ytp-fullscreen-button',
+  };
+
+  const state = {
+    enabled: false, // zoom on for the current video
+    presetId: DEFAULT_PRESET, // last chosen preset, saved across sessions
+    fine: 1, // fine adjustment multiplier, reset per video and per preset
+    videoId: null,
+  };
+
+  let player = null;
+  let button = null;
+  let menu = null;
+  let badge = null;
+  let badgeTimer = 0;
+  let observedVideo = null;
+
+  const resizeObserver = new ResizeObserver(() => update());
+
+  // ---------- helpers ----------
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function svg(tag, attrs, children = []) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    for (const child of children) el.append(child);
+    return el;
+  }
+
+  function el(tag, props = {}, children = []) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'class') node.className = v;
+      else if (k === 'text') node.textContent = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v);
+    }
+    for (const child of children) node.append(child);
+    return node;
+  }
+
+  function getPreset(id = state.presetId) {
+    return PRESETS.find((p) => p.id === id) ?? PRESETS[0];
+  }
+
+  function currentVideoId() {
+    return new URLSearchParams(location.search).get('v');
+  }
+
+  function getVideo() {
+    return player?.querySelector(SEL.video) ?? null;
+  }
+
+  function isFullscreen() {
+    const fs = document.fullscreenElement;
+    return !!fs && !!player && (fs === player || fs.contains(player));
+  }
+
+  function isEditable(target) {
+    if (!(target instanceof Element)) return false;
+    if (target.isContentEditable) return true;
+    return !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+  }
+
+  function zoomLabel() {
+    const pct = Math.round((state.fine - 1) * 100);
+    const fine = pct === 0 ? '' : ` ${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`;
+    return `Zoom ${getPreset().label}${fine}`;
+  }
+
+  // ---------- scaling ----------
+
+  // Scale factor that makes a picture of the preset's ratio, centred inside
+  // the video's displayed box, fill the player without cropping it.
+  function computeScale() {
+    const video = getVideo();
+    if (!player || !video) return 1;
+    const pw = player.clientWidth;
+    const ph = player.clientHeight;
+    const vw = video.clientWidth;
+    const vh = video.clientHeight;
+    if (!pw || !ph || !vw || !vh) return 1;
+
+    const boxRatio = vw / vh;
+    const target = getPreset().ratio ?? pw / ph;
+
+    // Size of the picture inside the displayed video box.
+    let cw;
+    let ch;
+    if (target >= boxRatio) {
+      cw = vw; // letterboxed: bars top and bottom
+      ch = vw / target;
+    } else {
+      cw = vh * target; // pillarboxed: bars left and right
+      ch = vh;
+    }
+    return Math.min(pw / cw, ph / ch) * state.fine;
+  }
+
+  function update() {
+    if (!player) return;
+    const fs = isFullscreen();
+    player.classList.toggle('ytuz-on', state.enabled);
+    player.classList.toggle('ytuz-fs', fs);
+    if (state.enabled && fs) {
+      player.style.setProperty('--ytuz-scale', computeScale().toFixed(4));
+    } else {
+      player.style.removeProperty('--ytuz-scale');
+    }
+    if (button) {
+      button.setAttribute('aria-pressed', String(state.enabled));
+    }
+    if (menu) renderMenu();
+  }
+
+  // ---------- actions ----------
+
+  function save() {
+    try {
+      api?.storage?.local.set({ presetId: state.presetId });
+    } catch {
+      // Storage is a nicety; zoom still works without it.
+    }
+  }
+
+  function announce() {
+    if (!state.enabled) {
+      showBadge('Zoom off');
+    } else if (isFullscreen()) {
+      showBadge(zoomLabel());
+    } else {
+      showBadge(`${zoomLabel()} · applies in fullscreen`);
+    }
+  }
+
+  function toggle() {
+    state.enabled = !state.enabled;
+    update();
+    announce();
+  }
+
+  function selectPreset(id) {
+    state.presetId = getPreset(id).id;
+    state.fine = 1;
+    state.enabled = true;
+    save();
+    update();
+    announce();
+  }
+
+  function cyclePreset() {
+    const i = PRESETS.findIndex((p) => p.id === state.presetId);
+    selectPreset(PRESETS[(i + 1) % PRESETS.length].id);
+  }
+
+  function nudge(direction) {
+    const next = state.fine + direction * FINE_STEP;
+    state.fine = Math.min(FINE_MAX, Math.max(FINE_MIN, Math.round(next * 100) / 100));
+    state.enabled = true;
+    update();
+    announce();
+  }
+
+  function resetForNewVideo() {
+    state.enabled = false;
+    state.fine = 1;
+    closeMenu();
+    update();
+  }
+
+  // ---------- badge ----------
+
+  function showBadge(text) {
+    if (!player) return;
+    if (!badge || !player.contains(badge)) {
+      badge = el('div', { class: 'ytuz-badge', role: 'status', 'aria-live': 'polite' });
+      player.append(badge);
+    }
+    badge.textContent = text;
+    badge.classList.add('ytuz-visible');
+    clearTimeout(badgeTimer);
+    badgeTimer = setTimeout(() => badge?.classList.remove('ytuz-visible'), BADGE_MS);
+  }
+
+  // ---------- control-bar button ----------
+
+  function createButton() {
+    const icon = svg('svg', { viewBox: '0 0 36 36', width: '100%', height: '100%', 'aria-hidden': 'true' }, [
+      svg('rect', { class: 'ytuz-frame', x: '7', y: '12', width: '22', height: '12', rx: '1.5' }),
+      svg('path', { class: 'ytuz-arrows', d: 'M10 18l3.5-3.5v7z M26 18l-3.5-3.5v7z' }),
+      svg('path', { class: 'ytuz-bar', d: 'M13 18h10' }),
+    ]);
+    const b = el('button', {
+      class: 'ytp-button ytuz-button',
+      type: 'button',
+      title: 'Ultrawide zoom (z) · right-click for presets',
+      'aria-label': 'Ultrawide zoom',
+      'aria-pressed': 'false',
+      'aria-haspopup': 'menu',
+    }, [icon]);
+
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggle();
+    });
+    b.addEventListener('contextmenu', (e) => {
+      // Keep YouTube's own right-click menu from opening.
+      e.preventDefault();
+      e.stopPropagation();
+      if (menu) closeMenu();
+      else openMenu();
+    });
+    return b;
+  }
+
+  function injectButton() {
+    const controls = player.querySelector(SEL.rightControls);
+    if (!controls) return;
+    if (button && controls.contains(button)) return;
+    button ??= createButton();
+    const fsButton = controls.querySelector(SEL.fullscreenButton);
+    if (fsButton?.parentNode) fsButton.parentNode.insertBefore(button, fsButton);
+    else controls.append(button);
+    update();
+  }
+
+  // ---------- preset menu ----------
+
+  function openMenu() {
+    if (!player || !button) return;
+    menu = el('div', { class: 'ytuz-menu', role: 'menu', 'aria-label': 'Ultrawide zoom presets' });
+    // Clicks inside the menu must not reach the player (play/pause, etc.).
+    for (const type of ['click', 'mousedown', 'dblclick', 'contextmenu']) {
+      menu.addEventListener(type, (e) => {
+        e.stopPropagation();
+        if (type === 'contextmenu') e.preventDefault();
+      });
+    }
+    player.append(menu);
+    renderMenu();
+    positionMenu();
+  }
+
+  function closeMenu() {
+    menu?.remove();
+    menu = null;
+  }
+
+  function positionMenu() {
+    if (!menu || !button || !player) return;
+    const p = player.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    menu.style.right = `${Math.max(8, p.right - b.right)}px`;
+    menu.style.bottom = `${Math.max(8, p.bottom - b.top + 8)}px`;
+  }
+
+  function renderMenu() {
+    if (!menu) return;
+    const items = [el('div', { class: 'ytuz-menu-title', text: 'Ultrawide zoom' })];
+
+    for (const preset of PRESETS) {
+      const checked = state.enabled && preset.id === state.presetId;
+      items.push(el('button', {
+        class: 'ytuz-menu-item',
+        type: 'button',
+        role: 'menuitemradio',
+        'aria-checked': String(checked),
+        onclick: () => selectPreset(preset.id),
+      }, [
+        el('span', { class: 'ytuz-check', text: checked ? '✓' : '' }),
+        el('span', { text: preset.label }),
+      ]));
+    }
+
+    const pct = Math.round((state.fine - 1) * 100);
+    items.push(el('div', { class: 'ytuz-menu-row' }, [
+      el('span', { class: 'ytuz-check' }),
+      el('span', { class: 'ytuz-fine-label', text: 'Adjust' }),
+      el('button', { class: 'ytuz-step', type: 'button', 'aria-label': 'Zoom out a little', text: '−', onclick: () => nudge(-1) }),
+      el('span', { class: 'ytuz-fine-value', text: `${pct > 0 ? '+' : ''}${pct}%` }),
+      el('button', { class: 'ytuz-step', type: 'button', 'aria-label': 'Zoom in a little', text: '+', onclick: () => nudge(1) }),
+    ]));
+
+    items.push(el('button', {
+      class: 'ytuz-menu-item',
+      type: 'button',
+      role: 'menuitemradio',
+      'aria-checked': String(!state.enabled),
+      onclick: () => {
+        if (state.enabled) toggle();
+      },
+    }, [
+      el('span', { class: 'ytuz-check', text: state.enabled ? '' : '✓' }),
+      el('span', { text: 'Off' }),
+    ]));
+
+    menu.replaceChildren(...items);
+  }
+
+  // ---------- wiring ----------
+
+  function attachPlayer(next) {
+    player = next;
+    player.addEventListener('loadedmetadata', () => update(), true);
+    resizeObserver.observe(player);
+  }
+
+  // Cheap, idempotent check that runs on navigation and on a slow timer:
+  // YouTube creates the player late and occasionally rebuilds its controls.
+  function ensure() {
+    const found = document.querySelector(SEL.player);
+    if (!found) return;
+    if (found !== player) attachPlayer(found);
+    injectButton();
+    const video = getVideo();
+    if (video && video !== observedVideo) {
+      if (observedVideo) resizeObserver.unobserve(observedVideo);
+      resizeObserver.observe(video);
+      observedVideo = video;
+      update();
+    }
+  }
+
+  function onNavigate() {
+    const id = currentVideoId();
+    if (id !== state.videoId) {
+      state.videoId = id;
+      resetForNewVideo();
+    }
+    ensure();
+  }
+
+  document.addEventListener('yt-navigate-finish', onNavigate);
+  document.addEventListener('fullscreenchange', () => {
+    closeMenu();
+    update();
+  });
+
+  // Close the menu on any click outside it.
+  document.addEventListener('mousedown', (e) => {
+    if (!menu) return;
+    if (menu.contains(e.target) || button?.contains(e.target)) return;
+    closeMenu();
+  }, true);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && menu) {
+      closeMenu();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== 'z' && e.key !== 'Z') return;
+    if (isEditable(e.target)) return;
+    if (!player || !(location.pathname === '/watch' || isFullscreen())) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.shiftKey) cyclePreset();
+    else toggle();
+  }, true);
+
+  window.addEventListener('resize', () => positionMenu());
+
+  // Start up.
+  state.videoId = currentVideoId();
+  try {
+    api?.storage?.local.get('presetId').then((saved) => {
+      if (saved?.presetId) state.presetId = getPreset(saved.presetId).id;
+      update();
+    }, () => {});
+  } catch {
+    // Ignore: falls back to the default preset.
+  }
+  ensure();
+  setInterval(ensure, 1000);
+})();
