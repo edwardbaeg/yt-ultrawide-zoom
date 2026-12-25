@@ -17,6 +17,14 @@ A Firefox extension that adds a zoom button to the YouTube player, so movies wit
 - Zoom turns off when you open another video.
 - Ads are never zoomed.
 
+### Automatic prompt
+
+When the video has black bars built into the picture, a **Zoom to fill · 2.39** button appears above the control bar in fullscreen (the number is the detected picture ratio). Click it to zoom exactly to that ratio. The button then offers **Undo** for a few seconds. **×** hides it for the rest of the video.
+
+- It appears for a few seconds when bars are found, then shows and hides together with YouTube's controls.
+- It only appears when zooming would actually make a difference on your screen, so never on a 16:9 monitor.
+- The same zoom is available as **Detected** in the right-click menu.
+
 ## Installing as a userscript (any browser, no signing)
 
 The same code also ships as a userscript: [`userscript/yt-ultrawide-zoom.user.js`](userscript/yt-ultrawide-zoom.user.js).
@@ -71,11 +79,11 @@ Release Firefox only keeps signed extensions installed. Signing as **unlisted** 
 
 3. The signed `.xpi` file appears in `dist/`. Open it in Firefox to install it. Bump `version` in `extension/manifest.json` before each new signing.
 
-## Black-bar detection (M2, in progress)
+## Black-bar detection
 
-Automatic detection isn't wired to the zoom yet; for now it only reports what it finds. Right-click the zoom icon: the line under the menu title shows the result, such as **Detected: 2.39 : 1 picture**, **Detected: no bars**, **Detection waiting: video paused** or **Detection blocked: SecurityError**. The button's tooltip shows the same line.
+Detection doesn't run continuously. It takes 5 samples, one second apart, when a video starts, after a seek and when you switch videos, then goes idle. Each sample draws the frame into one small reused canvas (64×288) and looks for near-black rows at the top and bottom.
 
-Detection doesn't run continuously. It takes 5 samples, one second apart, when a video starts, after a seek and when you switch videos, then goes idle. Each sample costs well under a millisecond on a typical machine. Details, including per-sample timing, are logged to the browser console with the prefix `[ytuz]`.
+The right-click menu shows the latest result under its title, for example **Detected: 2.39 : 1 picture**, **Detected: no bars**, **Detection waiting: video paused** or **Detection blocked: SecurityError**. Details, including the time per sample, are logged to the browser console with the prefix `[ytuz]`.
 
 ## Layout
 
@@ -95,7 +103,5 @@ The YouTube selectors the extension depends on are grouped in `SEL` at the top o
 ## Roadmap
 
 - **M1 (done):** manual zoom controls in the player: button, presets menu, keyboard shortcuts. Ships as a Firefox extension and as a userscript for any browser.
-- **M2 (in progress):** automatic detection of black bars.
-  - Detection runs in short bursts and reports in the menu. Next: confirm it works on real YouTube in Firefox/Zen and Chromium browsers.
-  - Then a prompt on the video, similar to SponsorBlock's skip button: when bars are detected, a small "Zoom to fill · 2.39" button appears above the control bar. One click zooms to the detected ratio, the button briefly offers Undo, and it fades out with the player controls. It's hidden when already zoomed or dismissed for that video.
+- **M2:** automatic detection of black bars, with a one-click prompt on the video in fullscreen. Detection is confirmed working in Zen; Chromium browsers still to check.
 - **Later:** per-video memory, settings (e.g. fullscreen-only prompt, Halfway amount), release-based updates via GitHub Releases.

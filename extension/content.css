@@ -136,6 +136,74 @@
   outline: none;
 }
 
+/* On-video prompt, shown when black bars are detected */
+.ytuz-prompt {
+  position: absolute;
+  right: 16px;
+  z-index: 999;
+  display: flex;
+  align-items: stretch;
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(28, 28, 28, 0.88);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font: 500 15px/1 "YouTube Noto", Roboto, Arial, Helvetica, sans-serif;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 200ms, transform 200ms;
+}
+
+.ytuz-prompt.ytuz-visible {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.ytuz-prompt button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ytuz-prompt-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+}
+
+.ytuz-prompt-main .ytuz-frame {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.ytuz-prompt-main .ytuz-fill {
+  fill: #ff4e45;
+}
+
+.ytuz-prompt-close {
+  padding: 0 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.15) !important;
+  font-size: 18px !important;
+  color: #ccc !important;
+}
+
+.ytuz-prompt-close[hidden] {
+  display: none;
+}
+
+.ytuz-prompt button:hover,
+.ytuz-prompt button:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+}
+
 /* Brief on-screen badge, like YouTube's volume indicator */
 .ytuz-badge {
   position: absolute;

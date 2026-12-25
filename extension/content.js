@@ -51,6 +51,7 @@
     enabled: false, // zoom on for the current video
     presetId: DEFAULT_PRESET, // active preset while zoom is on
     fine: 1, // fine adjustment multiplier, reset per video and per preset
+    detectedRatio: null, // picture ratio found by detection, when it found bars
     videoId: null,
   };
 
@@ -62,6 +63,9 @@
   let observedVideo = null;
 
   const resizeObserver = new ResizeObserver(() => update());
+  // YouTube toggles classes on the player when its controls hide
+  // (ytp-autohide) and during ads; the prompt follows them.
+  const classObserver = new MutationObserver(() => updatePrompt());
 
   // ---------- helpers ----------
 
@@ -86,7 +90,15 @@
     return node;
   }
 
+  // "Detected" zooms to the ratio found by black-bar detection. It only
+  // exists while detection has found bars; otherwise it falls back to Fill.
+  function detectedPreset() {
+    if (!state.detectedRatio) return null;
+    return { id: 'auto', label: `Detected ${state.detectedRatio.toFixed(2)} : 1`, ratio: state.detectedRatio };
+  }
+
   function getPreset(id = state.presetId) {
+    if (id === 'auto') return detectedPreset() ?? PRESETS[0];
     return PRESETS.find((p) => p.id === id) ?? PRESETS[0];
   }
 
@@ -119,7 +131,7 @@
 
   // Scale factor that makes a picture of the preset's ratio, centred inside
   // the video's displayed box, fill the player without cropping it.
-  function computeScale() {
+  function computeScale(preset = getPreset(), fine = state.fine) {
     const video = getVideo();
     if (!player || !video) return 1;
     const pw = player.clientWidth;
@@ -129,7 +141,6 @@
     if (!pw || !ph || !vw || !vh) return 1;
 
     const boxRatio = vw / vh;
-    const preset = getPreset();
     const target = preset.ratio ?? pw / ph;
 
     // Size of the picture inside the displayed video box.
@@ -144,7 +155,7 @@
     }
     let scale = Math.min(pw / cw, ph / ch);
     if (preset.mix !== undefined) scale = 1 + (scale - 1) * preset.mix;
-    return scale * state.fine;
+    return scale * fine;
   }
 
   function update() {
@@ -158,6 +169,7 @@
       player.style.removeProperty('--ytuz-scale');
     }
     updateButton();
+    updatePrompt();
     if (menu) renderMenu();
   }
 
@@ -231,8 +243,120 @@
     state.fine = 1;
     detectBlocked = false;
     detectArmed = false; // the next ensure() starts a burst for the new video
+    state.detectedRatio = null;
+    prompt.dismissed = false;
+    prompt.offerUntil = 0;
+    prompt.undoUntil = 0;
     closeMenu();
     update();
+  }
+
+  // ---------- on-video prompt ----------
+  //
+  // When detection finds black bars and zooming would actually help on this
+  // screen, a small button appears above the control bar in fullscreen:
+  // "Zoom to fill · 2.39". Clicking it zooms to the detected ratio; it then
+  // offers Undo for a few seconds. It shows for a few seconds when it becomes
+  // relevant and otherwise follows YouTube's controls (shown/hidden). Undo or
+  // × hides it for the rest of the video.
+
+  const PROMPT = {
+    offerMs: 6000, // visible this long after becoming relevant, controls or not
+    undoMs: 4000, // how long Undo stays offered after zooming from the prompt
+    minGain: 1.03, // only offer if the zoom is more than 3%
+  };
+
+  const prompt = {
+    el: null,
+    main: null,
+    label: null,
+    close: null,
+    dismissed: false,
+    offerUntil: 0,
+    undoUntil: 0,
+    wasEligible: false,
+    timer: 0,
+  };
+
+  function promptEligible() {
+    if (!player || !state.detectedRatio || prompt.dismissed) return false;
+    if (!isFullscreen() || player.classList.contains('ad-showing')) return false;
+    return computeScale(detectedPreset(), 1) > PROMPT.minGain;
+  }
+
+  function createPrompt() {
+    const icon = svg('svg', { viewBox: '0 0 24 24', width: '20', height: '20', 'aria-hidden': 'true' }, [
+      svg('rect', { class: 'ytuz-frame', x: '2', y: '6', width: '20', height: '12', rx: '2' }),
+      svg('rect', { class: 'ytuz-fill', x: '4', y: '8.5', width: '16', height: '7', rx: '1' }),
+    ]);
+    prompt.label = el('span', { class: 'ytuz-prompt-label' });
+    prompt.main = el('button', { class: 'ytuz-prompt-main', type: 'button' }, [icon, prompt.label]);
+    prompt.close = el('button', {
+      class: 'ytuz-prompt-close',
+      type: 'button',
+      'aria-label': 'Dismiss for this video',
+      title: 'Dismiss for this video',
+      text: '×',
+    });
+    prompt.el = el('div', { class: 'ytuz-prompt', role: 'group', 'aria-label': 'Ultrawide zoom' }, [prompt.main, prompt.close]);
+    for (const type of ['click', 'mousedown', 'dblclick', 'contextmenu']) {
+      prompt.el.addEventListener(type, (e) => e.stopPropagation());
+    }
+    prompt.main.addEventListener('click', () => {
+      if (Date.now() < prompt.undoUntil) {
+        // Undo: back to no zoom, and don't offer again for this video.
+        prompt.dismissed = true;
+        prompt.undoUntil = 0;
+        log('prompt: undo');
+        turnOff();
+      } else {
+        log(`prompt: zoom to detected ${state.detectedRatio?.toFixed(2)} : 1`);
+        prompt.undoUntil = Date.now() + PROMPT.undoMs;
+        selectPreset('auto');
+      }
+    });
+    prompt.close.addEventListener('click', () => {
+      prompt.dismissed = true;
+      prompt.undoUntil = 0;
+      log('prompt: dismissed for this video');
+      updatePrompt();
+    });
+  }
+
+  function updatePrompt() {
+    if (!player) return;
+    const now = Date.now();
+    const undoing = now < prompt.undoUntil && state.enabled && state.presetId === 'auto';
+    const eligible = undoing || (promptEligible() && !state.enabled);
+    if (eligible && !prompt.wasEligible && !undoing) {
+      prompt.offerUntil = Math.max(prompt.offerUntil, now + PROMPT.offerMs);
+      log(`prompt: offering zoom to ${state.detectedRatio.toFixed(2)} : 1`);
+    }
+    prompt.wasEligible = eligible;
+
+    const controlsShown = !player.classList.contains('ytp-autohide');
+    const visible = eligible && (undoing || controlsShown || now < prompt.offerUntil);
+
+    if (visible && (!prompt.el || !player.contains(prompt.el))) {
+      if (!prompt.el) createPrompt();
+      player.append(prompt.el);
+    }
+    if (prompt.el) {
+      if (visible) {
+        prompt.label.textContent = undoing
+          ? 'Zoomed · Undo'
+          : `Zoom to fill · ${state.detectedRatio.toFixed(2)}`;
+        prompt.close.hidden = undoing;
+        const bar = player.querySelector('.ytp-chrome-bottom');
+        prompt.el.style.bottom = `${(bar?.offsetHeight || 48) + 16}px`;
+      }
+      prompt.el.classList.toggle('ytuz-visible', visible);
+    }
+
+    // Re-check when a timed window (offer or undo) runs out.
+    clearTimeout(prompt.timer);
+    const next = [prompt.offerUntil, prompt.undoUntil].filter((t) => t > now);
+    if (eligible && next.length) prompt.timer = setTimeout(updatePrompt, Math.min(...next) - now + 50);
   }
 
   // ---------- badge ----------
@@ -389,7 +513,10 @@
       el('div', { class: 'ytuz-menu-info', text: detectionText }),
     ];
 
-    for (const preset of PRESETS) {
+    const presets = [...PRESETS];
+    const detected = detectedPreset();
+    if (detected) presets.splice(2, 0, detected); // after Fill screen and Halfway
+    for (const preset of presets) {
       const checked = state.enabled && preset.id === state.presetId;
       items.push(el('button', {
         class: 'ytuz-menu-item',
@@ -450,7 +577,7 @@
 
   const DETECT = {
     width: 64, // columns sampled per row (only averaged, so few are needed)
-    height: 144, // rows: ~0.7% precision, enough to tell 2.35 from 2.39
+    height: 288, // rows: ~0.35% precision, enough to tell 2.37 from 2.39
     burstSamples: 5, // samples per burst
     intervalMs: 1000, // between samples in a burst
     maxLuma: 40, // a bar row has no pixel brighter than this (0-255)
@@ -533,10 +660,15 @@
     const median = sorted[sorted.length >> 1];
     const video = getVideo();
     const fileRatio = video?.videoWidth ? video.videoWidth / video.videoHeight : 0;
-    setDetection(Math.abs(median - fileRatio) < 0.03
-      ? `Detected: no bars (${median.toFixed(2)} : 1)`
-      : `Detected: ${median.toFixed(2)} : 1 picture`);
+    const hasBars = Math.abs(median - fileRatio) >= 0.03;
+    const previous = state.detectedRatio;
+    state.detectedRatio = hasBars ? median : null;
+    if (hasBars && !previous) prompt.offerUntil = Date.now() + PROMPT.offerMs;
+    setDetection(hasBars
+      ? `Detected: ${median.toFixed(2)} : 1 picture`
+      : `Detected: no bars (${median.toFixed(2)} : 1)`);
     log(`burst done: picture ≈ ${median.toFixed(2)} (median of ${ratios.length}) · avg ${avgMs.toFixed(2)} ms/sample`);
+    update(); // a "Detected" zoom follows the new ratio; the prompt may appear
   }
 
   // Not ready to sample right now? Then wait: the 'playing' and
@@ -612,7 +744,9 @@
   function attachPlayer(next) {
     // Let go of a player YouTube replaced, so it can be garbage-collected.
     if (player) resizeObserver.unobserve(player);
+    classObserver.disconnect();
     player = next;
+    classObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
     log('player found');
     player.addEventListener('loadedmetadata', () => update(), true);
     // Media events don't bubble, so listen in the capture phase.
