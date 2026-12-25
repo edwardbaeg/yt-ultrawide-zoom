@@ -32,8 +32,11 @@
 
   // `ratio` is the aspect ratio of the picture inside the video file.
   // `null` means "use the screen's (player's) own ratio".
+  // `mix` scales the zoom back towards none: 0.5 stops halfway, which suits
+  // ordinary 16:9 videos (side bars half as wide, little cropped).
   const PRESETS = [
     { id: 'fill', label: 'Fill screen', ratio: null },
+    { id: 'half', label: 'Halfway', ratio: null, mix: 0.5 },
     { id: '2.39', label: '2.39 : 1', ratio: 2.39 },
     { id: '2.35', label: '2.35 : 1', ratio: 2.35 },
     { id: '2.00', label: '2.00 : 1', ratio: 2.0 },
@@ -137,7 +140,8 @@
     if (!pw || !ph || !vw || !vh) return 1;
 
     const boxRatio = vw / vh;
-    const target = getPreset().ratio ?? pw / ph;
+    const preset = getPreset();
+    const target = preset.ratio ?? pw / ph;
 
     // Size of the picture inside the displayed video box.
     let cw;
@@ -149,7 +153,9 @@
       cw = vh * target; // pillarboxed: bars left and right
       ch = vh;
     }
-    return Math.min(pw / cw, ph / ch) * state.fine;
+    let scale = Math.min(pw / cw, ph / ch);
+    if (preset.mix !== undefined) scale = 1 + (scale - 1) * preset.mix;
+    return scale * state.fine;
   }
 
   function update() {
@@ -211,6 +217,12 @@
     const next = state.fine + direction * FINE_STEP;
     state.fine = Math.min(FINE_MAX, Math.max(FINE_MIN, Math.round(next * 100) / 100));
     state.enabled = true;
+    update();
+    announce();
+  }
+
+  function resetFine() {
+    state.fine = 1;
     update();
     announce();
   }
@@ -356,6 +368,15 @@
       el('button', { class: 'ytuz-step', type: 'button', 'aria-label': 'Zoom out a little', text: '−', onclick: () => nudge(-1) }),
       el('span', { class: 'ytuz-fine-value', text: `${pct > 0 ? '+' : ''}${pct}%` }),
       el('button', { class: 'ytuz-step', type: 'button', 'aria-label': 'Zoom in a little', text: '+', onclick: () => nudge(1) }),
+      el('button', {
+        class: 'ytuz-step ytuz-reset',
+        type: 'button',
+        'aria-label': 'Reset adjustment',
+        title: 'Reset adjustment',
+        text: '↺',
+        ...(state.fine === 1 ? { disabled: '' } : {}),
+        onclick: resetFine,
+      }),
     ]));
 
     items.push(el('button', {

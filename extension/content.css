@@ -132,8 +132,13 @@
   cursor: pointer;
 }
 
-.ytuz-step:hover,
-.ytuz-step:focus-visible {
+.ytuz-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ytuz-step:not(:disabled):hover,
+.ytuz-step:not(:disabled):focus-visible {
   background: rgba(255, 255, 255, 0.25);
   outline: none;
 }
