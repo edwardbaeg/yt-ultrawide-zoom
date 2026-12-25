@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Ultrawide Zoom
 // @namespace    https://github.com/edwardbaeg/yt-ultrawide-zoom
-// @version      0.4.1
+// @version      0.4.2
 // @description  Adds a zoom button to the YouTube player so letterboxed videos fill an ultrawide screen in fullscreen.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -526,7 +526,8 @@
   function startBurst() {
     if (!debugEnabled()) return;
     detectArmed = true;
-    burst = { left: DETECT.burstSamples, ratios: [], ms: [] };
+    burst = { left: DETECT.burstSamples, ratios: [], ms: [], waiting: null };
+    console.log(`[ytuz] detection burst started (${DETECT.burstSamples} samples)`);
     clearTimeout(detectTimer);
     detectTimer = setTimeout(detectTick, 0);
   }
@@ -543,9 +544,14 @@
 
   // Not ready to sample right now? Then wait: the 'playing' and
   // 'visibilitychange' handlers resume the burst.
-  function canSample(video) {
-    return !!video && !document.hidden && !video.paused && video.readyState >= 2 &&
-      !!video.videoWidth && !player.classList.contains('ad-showing');
+  // Returns why sampling has to wait, or '' when it can sample now.
+  function waitReason(video) {
+    if (!video) return 'no video element';
+    if (document.hidden) return 'tab hidden';
+    if (player.classList.contains('ad-showing')) return 'ad playing';
+    if (video.paused) return 'video paused';
+    if (video.readyState < 2 || !video.videoWidth) return 'video not ready';
+    return '';
   }
 
   function detectTick() {
@@ -555,8 +561,20 @@
       burst = null;
       return;
     }
+    if (detectBlocked) return;
     const video = getVideo();
-    if (detectBlocked || !canSample(video)) return;
+    const reason = waitReason(video);
+    if (reason) {
+      // Log each new reason once; the 'playing' and 'visibilitychange'
+      // handlers resume the burst. An ad or a slow start gets re-checked.
+      if (burst.waiting !== reason) console.log(`[ytuz] waiting: ${reason}`);
+      burst.waiting = reason;
+      if (reason === 'ad playing' || reason === 'video not ready' || reason === 'no video element') {
+        detectTimer = setTimeout(detectTick, DETECT.intervalMs);
+      }
+      return;
+    }
+    burst.waiting = null;
     try {
       const r = sampleBars(video);
       const file = `${video.videoWidth}×${video.videoHeight} (${(video.videoWidth / video.videoHeight).toFixed(2)})`;
