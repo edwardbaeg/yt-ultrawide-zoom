@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Ultrawide Zoom
 // @namespace    https://github.com/edwardbaeg/yt-ultrawide-zoom
-// @version      0.4.0
+// @version      0.4.1
 // @description  Adds a zoom button to the YouTube player so letterboxed videos fill an ultrawide screen in fullscreen.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -247,6 +247,8 @@
   function resetForNewVideo() {
     state.enabled = false;
     state.fine = 1;
+    detectBlocked = false;
+    detectArmed = false; // the next ensure() starts a burst for the new video
     closeMenu();
     update();
   }
@@ -449,11 +451,150 @@
     menu.replaceChildren(...items);
   }
 
+  // ---------- black-bar detection (M2 spike: console logging only) ----------
+  //
+  // Off unless localStorage.ytuzDebug === '1'. It doesn't run continuously:
+  // a short burst of samples runs when detection starts, after a seek and
+  // when a new video loads, then it goes idle. Each sample draws the frame
+  // into one small, reused canvas, finds near-black rows at the top and
+  // bottom, and logs the picture's aspect ratio and how long it took. While
+  // the video is paused, hidden or showing an ad, the burst waits for
+  // playback instead of polling. It changes nothing on screen.
+
+  const DETECT = {
+    width: 64, // columns sampled per row (only averaged, so few are needed)
+    height: 144, // rows: ~0.7% precision, enough to tell 2.35 from 2.39
+    burstSamples: 5, // samples per burst
+    intervalMs: 1000, // between samples in a burst
+    maxLuma: 40, // a bar row has no pixel brighter than this (0-255)
+    meanLuma: 20, // ...and an average no brighter than this
+  };
+
+  let detectCanvas = null;
+  let detectCtx = null;
+  let detectTimer = 0;
+  let detectBlocked = false;
+  let detectArmed = false; // a burst has been started for this video
+  let burst = null; // { left, ratios, ms } while a burst is running
+
+  function debugEnabled() {
+    try {
+      return localStorage.getItem('ytuzDebug') === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function sampleBars(video) {
+    const W = DETECT.width;
+    const H = DETECT.height;
+    if (!detectCanvas) {
+      detectCanvas = document.createElement('canvas');
+      detectCanvas.width = W;
+      detectCanvas.height = H;
+      detectCtx = detectCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    }
+    const t0 = performance.now();
+    detectCtx.drawImage(video, 0, 0, W, H);
+    const data = detectCtx.getImageData(0, 0, W, H).data; // SecurityError if not readable
+    const isBar = (y) => {
+      let sum = 0;
+      let max = 0;
+      for (let i = y * W * 4, end = i + W * 4; i < end; i += 4) {
+        const luma = (data[i] * 54 + data[i + 1] * 183 + data[i + 2] * 19) >> 8;
+        sum += luma;
+        if (luma > max) max = luma;
+      }
+      return max <= DETECT.maxLuma && sum / W <= DETECT.meanLuma;
+    };
+    let top = 0;
+    while (top < H && isBar(top)) top++;
+    if (top === H) return { ms: performance.now() - t0, blank: true };
+    let bottom = H - 1;
+    while (bottom > top && isBar(bottom)) bottom--;
+    const topBar = top;
+    const bottomBar = H - 1 - bottom;
+    return {
+      ms: performance.now() - t0,
+      topBar,
+      bottomBar,
+      symmetric: Math.abs(topBar - bottomBar) <= 2,
+      ratio: (video.videoWidth / video.videoHeight) * (H / (bottom - top + 1)),
+    };
+  }
+
+  function startBurst() {
+    if (!debugEnabled()) return;
+    detectArmed = true;
+    burst = { left: DETECT.burstSamples, ratios: [], ms: [] };
+    clearTimeout(detectTimer);
+    detectTimer = setTimeout(detectTick, 0);
+  }
+
+  function finishBurst() {
+    const { ratios, ms } = burst;
+    burst = null;
+    if (!ratios.length) return;
+    const sorted = [...ratios].sort((x, y) => x - y);
+    const median = sorted[sorted.length >> 1];
+    const avgMs = ms.reduce((t, x) => t + x, 0) / ms.length;
+    console.log(`[ytuz] burst done: picture ≈ ${median.toFixed(2)} (median of ${ratios.length}) · avg ${avgMs.toFixed(2)} ms/sample`);
+  }
+
+  // Not ready to sample right now? Then wait: the 'playing' and
+  // 'visibilitychange' handlers resume the burst.
+  function canSample(video) {
+    return !!video && !document.hidden && !video.paused && video.readyState >= 2 &&
+      !!video.videoWidth && !player.classList.contains('ad-showing');
+  }
+
+  function detectTick() {
+    detectTimer = 0;
+    if (!burst) return;
+    if (!debugEnabled()) {
+      burst = null;
+      return;
+    }
+    const video = getVideo();
+    if (detectBlocked || !canSample(video)) return;
+    try {
+      const r = sampleBars(video);
+      const file = `${video.videoWidth}×${video.videoHeight} (${(video.videoWidth / video.videoHeight).toFixed(2)})`;
+      if (r.blank) {
+        console.log(`[ytuz] file ${file} · frame all black (dark scene or DRM) · ${r.ms.toFixed(2)} ms`);
+      } else {
+        console.log(
+          `[ytuz] file ${file} · bars ${r.topBar}/${r.bottomBar} of ${DETECT.height} rows` +
+          `${r.symmetric ? '' : ' (uneven: ignore)'} · picture ≈ ${r.ratio.toFixed(2)} · ${r.ms.toFixed(2)} ms`,
+        );
+        if (r.symmetric) burst.ratios.push(r.ratio);
+      }
+      burst.ms.push(r.ms);
+    } catch (err) {
+      detectBlocked = true; // don't retry until the next video
+      burst = null;
+      console.warn(`[ytuz] cannot read video pixels: ${err.name}: ${err.message}`);
+      return;
+    }
+    burst.left -= 1;
+    if (burst.left > 0) detectTimer = setTimeout(detectTick, DETECT.intervalMs);
+    else finishBurst();
+  }
+
+  function resumeBurst() {
+    if (burst && !detectTimer) detectTimer = setTimeout(detectTick, DETECT.intervalMs);
+  }
+
   // ---------- wiring ----------
 
   function attachPlayer(next) {
+    // Let go of a player YouTube replaced, so it can be garbage-collected.
+    if (player) resizeObserver.unobserve(player);
     player = next;
     player.addEventListener('loadedmetadata', () => update(), true);
+    // Media events don't bubble, so listen in the capture phase.
+    player.addEventListener('seeked', () => detectArmed && startBurst(), true);
+    player.addEventListener('playing', resumeBurst, true);
     resizeObserver.observe(player);
   }
 
@@ -464,6 +605,8 @@
     if (!found) return;
     if (found !== player) attachPlayer(found);
     injectButton();
+    if (!detectArmed && debugEnabled()) startBurst();
+    else if (detectArmed && !debugEnabled()) detectArmed = false;
     const video = getVideo();
     if (video && video !== observedVideo) {
       if (observedVideo) resizeObserver.unobserve(observedVideo);
@@ -483,6 +626,7 @@
   }
 
   document.addEventListener('yt-navigate-finish', onNavigate);
+  document.addEventListener('visibilitychange', resumeBurst);
   document.addEventListener('fullscreenchange', () => {
     closeMenu();
     update();

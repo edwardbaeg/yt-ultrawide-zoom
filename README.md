@@ -71,6 +71,23 @@ Release Firefox only keeps signed extensions installed. Signing as **unlisted** 
 
 3. The signed `.xpi` file appears in `dist/`. Open it in Firefox to install it. Bump `version` in `extension/manifest.json` before each new signing.
 
+## Black-bar detection (M2, in progress)
+
+Automatic detection isn't wired to the zoom yet. A debug mode lets you check what it would detect. In the browser console on youtube.com:
+
+```js
+localStorage.ytuzDebug = '1'
+```
+
+Each time a video starts, after every seek, and when you switch videos, it takes 5 samples one second apart, then goes idle. It logs lines like:
+
+```
+[ytuz] file 1920×1080 (1.78) · bars 18/18 of 144 rows · picture ≈ 2.37 · 0.4 ms
+[ytuz] burst done: picture ≈ 2.37 (median of 5) · avg 0.4 ms/sample
+```
+
+Turn it off with `localStorage.removeItem('ytuzDebug')`.
+
 ## Layout
 
 ```
