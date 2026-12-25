@@ -104,4 +104,4 @@ The YouTube selectors the extension depends on are grouped in `SEL` at the top o
 
 - **M1 (done):** manual zoom controls in the player: button, presets menu, keyboard shortcuts. Ships as a Firefox extension and as a userscript for any browser.
 - **M2:** automatic detection of black bars, with a one-click prompt on the video in fullscreen. Detection is confirmed working in Zen; Chromium browsers still to check.
-- **Later:** per-video memory, settings (e.g. fullscreen-only prompt, Halfway amount), release-based updates via GitHub Releases.
+- **Later:** per-video memory, settings (e.g. fullscreen-only prompt, Halfway amount), release-based updates via GitHub Releases, with a GitHub Actions workflow that builds the userscript and attaches it to each tagged release (updates currently come from the raw file on `main`).
