@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Ultrawide Zoom
 // @namespace    https://github.com/edwardbaeg/yt-ultrawide-zoom
-// @version      0.4.4
+// @version      0.4.5
 // @description  Adds a zoom button to the YouTube player so letterboxed videos fill an ultrawide screen in fullscreen.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -584,16 +584,24 @@
     const video = getVideo();
     const reason = waitReason(video);
     if (reason) {
-      // Log each new reason once; the 'playing' and 'visibilitychange'
-      // handlers resume the burst. An ad or a slow start gets re-checked.
-      if (burst.waiting !== reason) log(`waiting: ${reason}`);
+      // Log each new reason once, then re-check every second. A re-check only
+      // reads a few properties, so it costs next to nothing; pixels are only
+      // sampled once playback is going. (Relying on the 'playing' event alone
+      // missed playback starting in Zen.)
+      if (burst.waiting !== reason) {
+        const state = video
+          ? ` (paused=${video.paused}, readyState=${video.readyState}, ` +
+            `t=${video.currentTime.toFixed(1)}s, size=${video.videoWidth}×${video.videoHeight}, ` +
+            `videos in player=${player.querySelectorAll('video').length})`
+          : '';
+        log(`waiting: ${reason}${state}`);
+      }
       burst.waiting = reason;
       setDetection(`Detection waiting: ${reason}`);
-      if (reason === 'ad playing' || reason === 'video not ready' || reason === 'no video element') {
-        detectTimer = setTimeout(detectTick, DETECT.intervalMs);
-      }
+      detectTimer = setTimeout(detectTick, DETECT.intervalMs);
       return;
     }
+    if (burst.waiting) log(`resuming: ${burst.waiting} cleared`);
     burst.waiting = null;
     setDetection('Detecting…');
     try {
@@ -653,7 +661,7 @@
       if (observedVideo) resizeObserver.unobserve(observedVideo);
       resizeObserver.observe(video);
       observedVideo = video;
-      log('video element found');
+      log(`video element found (videos in player: ${player.querySelectorAll('video').length})`);
       update();
     }
   }
