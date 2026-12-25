@@ -18,19 +18,22 @@ A Firefox extension that adds a zoom button to the YouTube player, so movies wit
 
 ## Installing as a userscript (any browser, no signing)
 
-The same code also ships as a userscript: `userscript/yt-ultrawide-zoom.user.js`.
+The same code also ships as a userscript: [`userscript/yt-ultrawide-zoom.user.js`](userscript/yt-ultrawide-zoom.user.js).
 
-1. Install [Tampermonkey](https://www.tampermonkey.net) in each browser: Firefox and Zen, Chrome, Edge or Safari.
-   - **Chrome:** open `chrome://extensions` → Tampermonkey → **Details** and turn on **Allow User Scripts**. Older Chrome versions use the **Developer mode** switch instead.
-2. Open the raw `yt-ultrawide-zoom.user.js` file in the browser. Tampermonkey offers to install it.
-3. Optional: in Tampermonkey's **Settings → Script Sync**, connect Google Drive, Dropbox, OneDrive or WebDAV. Do the same in every browser, and the script appears everywhere you install Tampermonkey.
+1. Install a userscript manager:
+   - **Zen / Firefox:** [Violentmonkey](https://violentmonkey.github.io)
+   - **Chrome / Edge / Brave:** [Tampermonkey](https://www.tampermonkey.net), or Violentmonkey if an MV3 version is available for your browser. Then open `chrome://extensions` → the manager → **Details** and turn on **Allow User Scripts**. Older Chrome versions use the **Developer mode** switch instead.
+2. **[Click here to install the script](https://raw.githubusercontent.com/edwardbaeg/yt-ultrawide-zoom/main/userscript/yt-ultrawide-zoom.user.js)**. The manager shows an install page. Confirm it.
+3. Refresh any open YouTube tabs.
 
-Tampermonkey checks the script's `@updateURL` (the raw GitHub URL of the file on `main`) for new versions. That only works if the URL is reachable without signing in, so this repository must be public, or the file hosted somewhere public, for automatic updates.
+The manager checks the script's `@updateURL` (the same raw link) for new versions, so every browser on every machine updates on its own.
+
+If you also have the extension loaded (for example via `npm start`), turn one of them off. Otherwise the player gets two zoom buttons.
 
 ### Releasing a new userscript version
 
 1. Edit `extension/content.js` / `extension/content.css`. Never edit the generated `.user.js` directly.
-2. Bump `version` in `extension/manifest.json`. Tampermonkey only updates when the version goes up.
+2. Bump `version` in `extension/manifest.json`. Userscript managers only update when the version goes up.
 3. Run `npm run build:userscript` and commit the regenerated file.
 
 ## Development
