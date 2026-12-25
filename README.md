@@ -94,6 +94,8 @@ The YouTube selectors the extension depends on are grouped in `SEL` at the top o
 
 ## Roadmap
 
-- **M1 (this):** manual zoom controls in the player, Firefox.
-- **M2:** automatic detection of black bars.
-- **M3:** Chrome and Edge, per-video memory, settings.
+- **M1 (done):** manual zoom controls in the player: button, presets menu, keyboard shortcuts. Ships as a Firefox extension and as a userscript for any browser.
+- **M2 (in progress):** automatic detection of black bars.
+  - Detection runs in short bursts and reports in the menu. Next: confirm it works on real YouTube in Firefox/Zen and Chromium browsers.
+  - Then a prompt on the video, similar to SponsorBlock's skip button: when bars are detected, a small "Zoom to fill · 2.39" button appears above the control bar. One click zooms to the detected ratio, the button briefly offers Undo, and it fades out with the player controls. It's hidden when already zoomed or dismissed for that video.
+- **Later:** per-video memory, settings (e.g. fullscreen-only prompt, Halfway amount), release-based updates via GitHub Releases.
