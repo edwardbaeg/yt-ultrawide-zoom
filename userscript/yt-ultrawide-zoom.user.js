@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Ultrawide Zoom
 // @namespace    https://github.com/edwardbaeg/yt-ultrawide-zoom
-// @version      0.5.0
+// @version      0.5.1
 // @description  Adds a zoom button to the YouTube player so letterboxed videos fill an ultrawide screen in fullscreen.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -15,7 +15,7 @@
 // extension/content.css, then run `npm run build:userscript`.
 
 (() => {
-  const css = "/* YouTube Ultrawide Zoom: all classes are prefixed ytuz- */\n\n/* The zoom itself. It applies only in fullscreen and never during ads.\n   !important beats the inline styles YouTube writes on the video element. */\n#movie_player.ytuz-on.ytuz-fs:not(.ad-showing) video.html5-main-video {\n  transform: scale(var(--ytuz-scale, 1)) !important;\n  transform-origin: center center !important;\n}\n\n#movie_player.ytuz-fs video.html5-main-video {\n  transition: transform 160ms ease-out;\n}\n\n#movie_player.ytuz-on {\n  overflow: hidden;\n}\n\n/* Control-bar button */\n.ytuz-button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  vertical-align: top;\n}\n\n.ytuz-button svg {\n  pointer-events: none;\n}\n\n.ytuz-button .ytuz-frame {\n  fill: none;\n  stroke: #fff;\n  stroke-width: 2;\n}\n\n.ytuz-button .ytuz-fill {\n  fill: #fff;\n  transition: x 150ms ease-out, width 150ms ease-out, fill 150ms;\n}\n\n.ytuz-button[aria-pressed=\"true\"] .ytuz-fill {\n  fill: #ff4e45;\n}\n\n/* Preset menu, styled after YouTube's settings popup */\n.ytuz-menu {\n  position: absolute;\n  z-index: 1000;\n  min-width: 220px;\n  padding: 8px 0;\n  border-radius: 12px;\n  background: rgba(28, 28, 28, 0.97);\n  backdrop-filter: blur(12px);\n  color: #eee;\n  font: 500 14px/1.2 \"YouTube Noto\", Roboto, Arial, Helvetica, sans-serif;\n  text-shadow: 0 0 2px rgba(0, 0, 0, 0.5);\n  user-select: none;\n}\n\n.ytuz-menu-title {\n  padding: 6px 16px 10px;\n  color: #aaa;\n  font-size: 12px;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n}\n\n.ytuz-menu-info {\n  padding: 0 16px 8px;\n  color: #aaa;\n  font-size: 12px;\n}\n\n.ytuz-menu-item,\n.ytuz-menu-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  box-sizing: border-box;\n  padding: 9px 16px;\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n}\n\n.ytuz-menu-item {\n  cursor: pointer;\n}\n\n.ytuz-menu-item:hover,\n.ytuz-menu-item:focus-visible {\n  background: rgba(255, 255, 255, 0.1);\n  outline: none;\n}\n\n.ytuz-check {\n  display: inline-block;\n  width: 16px;\n  text-align: center;\n}\n\n.ytuz-fine-label {\n  flex: 1;\n}\n\n.ytuz-fine-value {\n  min-width: 44px;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n}\n\n.ytuz-step {\n  width: 28px;\n  height: 28px;\n  border: 0;\n  border-radius: 50%;\n  background: rgba(255, 255, 255, 0.12);\n  color: inherit;\n  font: inherit;\n  font-size: 16px;\n  line-height: 1;\n  cursor: pointer;\n}\n\n.ytuz-step:disabled {\n  opacity: 0.35;\n  cursor: default;\n}\n\n.ytuz-step:not(:disabled):hover,\n.ytuz-step:not(:disabled):focus-visible {\n  background: rgba(255, 255, 255, 0.25);\n  outline: none;\n}\n\n/* On-video prompt, shown when black bars are detected */\n.ytuz-prompt {\n  position: absolute;\n  right: 16px;\n  z-index: 999;\n  display: flex;\n  align-items: stretch;\n  border-radius: 18px;\n  overflow: hidden;\n  background: rgba(28, 28, 28, 0.88);\n  backdrop-filter: blur(8px);\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);\n  color: #fff;\n  font: 500 15px/1 \"YouTube Noto\", Roboto, Arial, Helvetica, sans-serif;\n  opacity: 0;\n  transform: translateY(6px);\n  pointer-events: none;\n  transition: opacity 200ms, transform 200ms;\n}\n\n.ytuz-prompt.ytuz-visible {\n  opacity: 1;\n  transform: none;\n  pointer-events: auto;\n}\n\n.ytuz-prompt button {\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  cursor: pointer;\n}\n\n.ytuz-prompt-main {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 9px 14px;\n}\n\n.ytuz-prompt-main .ytuz-frame {\n  fill: none;\n  stroke: #fff;\n  stroke-width: 2;\n}\n\n.ytuz-prompt-main .ytuz-fill {\n  fill: #ff4e45;\n}\n\n.ytuz-prompt-close {\n  padding: 0 12px;\n  border-left: 1px solid rgba(255, 255, 255, 0.15) !important;\n  font-size: 18px !important;\n  color: #ccc !important;\n}\n\n.ytuz-prompt-close[hidden] {\n  display: none;\n}\n\n.ytuz-prompt button:hover,\n.ytuz-prompt button:focus-visible {\n  background: rgba(255, 255, 255, 0.12);\n  outline: none;\n}\n\n/* Brief on-screen badge, like YouTube's volume indicator */\n.ytuz-badge {\n  position: absolute;\n  top: 10%;\n  left: 50%;\n  z-index: 1000;\n  transform: translateX(-50%);\n  padding: 10px 18px;\n  border-radius: 6px;\n  background: rgba(0, 0, 0, 0.65);\n  color: #fff;\n  font: 500 18px/1.2 \"YouTube Noto\", Roboto, Arial, Helvetica, sans-serif;\n  white-space: nowrap;\n  pointer-events: none;\n  opacity: 0;\n  transition: opacity 200ms;\n}\n\n.ytuz-badge.ytuz-visible {\n  opacity: 1;\n}\n";
+  const css = "/* YouTube Ultrawide Zoom: all classes are prefixed ytuz- */\n\n/* The zoom itself. It applies only in fullscreen and never during ads.\n   !important beats the inline styles YouTube writes on the video element. */\n#movie_player.ytuz-on.ytuz-fs:not(.ad-showing) video.html5-main-video {\n  transform: scale(var(--ytuz-scale, 1)) !important;\n  transform-origin: center center !important;\n}\n\n#movie_player.ytuz-fs video.html5-main-video {\n  transition: transform 160ms ease-out;\n}\n\n#movie_player.ytuz-on {\n  overflow: hidden;\n}\n\n/* Control-bar button */\n.ytuz-button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  vertical-align: top;\n}\n\n.ytuz-button svg {\n  pointer-events: none;\n}\n\n.ytuz-button .ytuz-frame {\n  fill: none;\n  stroke: #fff;\n  stroke-width: 2;\n}\n\n.ytuz-button .ytuz-fill {\n  fill: #fff;\n  transition: x 150ms ease-out, width 150ms ease-out, fill 150ms;\n}\n\n.ytuz-button[aria-pressed=\"true\"] .ytuz-fill {\n  fill: #ff4e45;\n}\n\n.ytuz-button .ytuz-alert {\n  opacity: 0;\n  transform: scale(0.4);\n  transform-box: fill-box;\n  transform-origin: center;\n  transition: opacity 150ms, transform 150ms;\n}\n\n.ytuz-button[data-ytuz-alert=\"true\"] .ytuz-alert {\n  opacity: 1;\n  transform: none;\n}\n\n.ytuz-alert circle {\n  fill: #ffb300;\n  stroke: rgba(0, 0, 0, 0.6);\n  stroke-width: 1;\n}\n\n.ytuz-alert path {\n  stroke: #1a1a1a;\n  stroke-width: 1.6;\n  stroke-linecap: round;\n}\n\n.ytuz-alert .ytuz-alert-dot {\n  fill: #1a1a1a;\n  stroke: none;\n}\n\n/* Preset menu, styled after YouTube's settings popup */\n.ytuz-menu {\n  position: absolute;\n  z-index: 1000;\n  min-width: 220px;\n  padding: 8px 0;\n  border-radius: 12px;\n  background: rgba(28, 28, 28, 0.97);\n  backdrop-filter: blur(12px);\n  color: #eee;\n  font: 500 14px/1.2 \"YouTube Noto\", Roboto, Arial, Helvetica, sans-serif;\n  text-shadow: 0 0 2px rgba(0, 0, 0, 0.5);\n  user-select: none;\n}\n\n.ytuz-menu-title {\n  padding: 6px 16px 10px;\n  color: #aaa;\n  font-size: 12px;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n}\n\n.ytuz-menu-info {\n  padding: 0 16px 8px;\n  color: #aaa;\n  font-size: 12px;\n}\n\n.ytuz-menu-item,\n.ytuz-menu-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  box-sizing: border-box;\n  padding: 9px 16px;\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n}\n\n.ytuz-menu-item {\n  cursor: pointer;\n}\n\n.ytuz-menu-item:hover,\n.ytuz-menu-item:focus-visible {\n  background: rgba(255, 255, 255, 0.1);\n  outline: none;\n}\n\n.ytuz-check {\n  display: inline-block;\n  width: 16px;\n  text-align: center;\n}\n\n.ytuz-fine-label {\n  flex: 1;\n}\n\n.ytuz-fine-value {\n  min-width: 44px;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n}\n\n.ytuz-step {\n  width: 28px;\n  height: 28px;\n  border: 0;\n  border-radius: 50%;\n  background: rgba(255, 255, 255, 0.12);\n  color: inherit;\n  font: inherit;\n  font-size: 16px;\n  line-height: 1;\n  cursor: pointer;\n}\n\n.ytuz-step:disabled {\n  opacity: 0.35;\n  cursor: default;\n}\n\n.ytuz-step:not(:disabled):hover,\n.ytuz-step:not(:disabled):focus-visible {\n  background: rgba(255, 255, 255, 0.25);\n  outline: none;\n}\n\n/* On-video prompt, shown when black bars are detected */\n.ytuz-prompt {\n  position: absolute;\n  right: 16px;\n  z-index: 999;\n  display: flex;\n  align-items: stretch;\n  border-radius: 18px;\n  overflow: hidden;\n  background: rgba(28, 28, 28, 0.88);\n  backdrop-filter: blur(8px);\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);\n  color: #fff;\n  font: 500 15px/1 \"YouTube Noto\", Roboto, Arial, Helvetica, sans-serif;\n  opacity: 0;\n  transform: translateY(6px);\n  pointer-events: none;\n  transition: opacity 200ms, transform 200ms;\n}\n\n.ytuz-prompt.ytuz-visible {\n  opacity: 1;\n  transform: none;\n  pointer-events: auto;\n}\n\n.ytuz-prompt button {\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  cursor: pointer;\n}\n\n.ytuz-prompt-main {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 9px 14px;\n}\n\n.ytuz-prompt-main .ytuz-frame {\n  fill: none;\n  stroke: #fff;\n  stroke-width: 2;\n}\n\n.ytuz-prompt-main .ytuz-fill {\n  fill: #ff4e45;\n}\n\n.ytuz-prompt-close {\n  padding: 0 12px;\n  border-left: 1px solid rgba(255, 255, 255, 0.15) !important;\n  font-size: 18px !important;\n  color: #ccc !important;\n}\n\n.ytuz-prompt-close[hidden] {\n  display: none;\n}\n\n.ytuz-prompt button:hover,\n.ytuz-prompt button:focus-visible {\n  background: rgba(255, 255, 255, 0.12);\n  outline: none;\n}\n\n/* Brief on-screen badge, like YouTube's volume indicator */\n.ytuz-badge {\n  position: absolute;\n  top: 10%;\n  left: 50%;\n  z-index: 1000;\n  transform: translateX(-50%);\n  padding: 10px 18px;\n  border-radius: 6px;\n  background: rgba(0, 0, 0, 0.65);\n  color: #fff;\n  font: 500 18px/1.2 \"YouTube Noto\", Roboto, Arial, Helvetica, sans-serif;\n  white-space: nowrap;\n  pointer-events: none;\n  opacity: 0;\n  transition: opacity 200ms;\n}\n\n.ytuz-badge.ytuz-visible {\n  opacity: 1;\n}\n";
   if (typeof GM_addStyle === 'function') {
     GM_addStyle(css);
   } else {
@@ -413,12 +413,14 @@
       fill: { y: 8.5, height: 7, rx: 1 },
       centre: 12,
       widths: { off: 8, half: 12, full: 16 },
+      alert: { cx: 19.5, cy: 5, r: 4.5, s: 1 }, // "bars detected" badge, top right
     },
     36: {
       frame: { x: '7', y: '12', width: '22', height: '12', rx: '1.5' },
       fill: { y: 14.5, height: 7, rx: 1 },
       centre: 18,
       widths: { off: 9, half: 13.5, full: 18 },
+      alert: { cx: 28, cy: 11.5, r: 5, s: 1.1 },
     },
   };
   let iconGeometry = ICON_GEOMETRY[36];
@@ -438,10 +440,28 @@
     const attrs = modern
       ? { viewBox: '0 0 24 24', width: ref.getAttribute('width') || '24', height: ref.getAttribute('height') || '24' }
       : { viewBox: '0 0 36 36', width: '100%', height: '100%' };
-    return svg('svg', { ...attrs, 'aria-hidden': 'true' }, [
+    // Amber "!" badge, shown while black bars are detected and zoom is off.
+    const a = g.alert;
+    const alert = svg('g', { class: 'ytuz-alert' }, [
+      svg('circle', { cx: String(a.cx), cy: String(a.cy), r: String(a.r) }),
+      svg('path', { d: `M${a.cx} ${a.cy - 2.6 * a.s}v${2.9 * a.s}` }),
+      svg('circle', { class: 'ytuz-alert-dot', cx: String(a.cx), cy: String(a.cy + 2.1 * a.s), r: String(0.85 * a.s) }),
+    ]);
+    return svg('svg', { ...attrs, 'aria-hidden': 'true', style: 'overflow: visible' }, [
       svg('rect', { class: 'ytuz-frame', ...g.frame }),
       iconFill,
+      alert,
     ]);
+  }
+
+  // True when detection found black bars and zooming would visibly help on
+  // this screen (judged by the screen's shape, so it works outside fullscreen).
+  function barsWorthZooming() {
+    const video = getVideo();
+    if (!state.detectedRatio || !video?.videoWidth) return false;
+    const fileRatio = video.videoWidth / video.videoHeight;
+    const screenRatio = screen.width / screen.height;
+    return Math.min(screenRatio, state.detectedRatio) / fileRatio > PROMPT.minGain;
   }
 
   function iconMode() {
@@ -455,7 +475,9 @@
     button.setAttribute('aria-pressed', String(state.enabled));
     button.dataset.ytuzMode = mode;
     const current = state.enabled ? getPreset().label : 'Off';
-    button.title = `Zoom: ${current} · click for ${nextClickLabel()} (z) · right-click for presets · ${detectionText}`;
+    const alert = !state.enabled && barsWorthZooming();
+    button.dataset.ytuzAlert = String(alert);
+    button.title = `${alert ? 'Black bars detected · ' : ''}Zoom: ${current} · click for ${nextClickLabel()} (z) · right-click for presets · ${detectionText}`;
     if (iconFill) {
       const w = iconGeometry.widths[mode];
       iconFill.setAttribute('x', String(iconGeometry.centre - w / 2));

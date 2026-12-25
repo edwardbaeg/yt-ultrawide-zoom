@@ -386,12 +386,14 @@
       fill: { y: 8.5, height: 7, rx: 1 },
       centre: 12,
       widths: { off: 8, half: 12, full: 16 },
+      alert: { cx: 19.5, cy: 5, r: 4.5, s: 1 }, // "bars detected" badge, top right
     },
     36: {
       frame: { x: '7', y: '12', width: '22', height: '12', rx: '1.5' },
       fill: { y: 14.5, height: 7, rx: 1 },
       centre: 18,
       widths: { off: 9, half: 13.5, full: 18 },
+      alert: { cx: 28, cy: 11.5, r: 5, s: 1.1 },
     },
   };
   let iconGeometry = ICON_GEOMETRY[36];
@@ -411,10 +413,28 @@
     const attrs = modern
       ? { viewBox: '0 0 24 24', width: ref.getAttribute('width') || '24', height: ref.getAttribute('height') || '24' }
       : { viewBox: '0 0 36 36', width: '100%', height: '100%' };
-    return svg('svg', { ...attrs, 'aria-hidden': 'true' }, [
+    // Amber "!" badge, shown while black bars are detected and zoom is off.
+    const a = g.alert;
+    const alert = svg('g', { class: 'ytuz-alert' }, [
+      svg('circle', { cx: String(a.cx), cy: String(a.cy), r: String(a.r) }),
+      svg('path', { d: `M${a.cx} ${a.cy - 2.6 * a.s}v${2.9 * a.s}` }),
+      svg('circle', { class: 'ytuz-alert-dot', cx: String(a.cx), cy: String(a.cy + 2.1 * a.s), r: String(0.85 * a.s) }),
+    ]);
+    return svg('svg', { ...attrs, 'aria-hidden': 'true', style: 'overflow: visible' }, [
       svg('rect', { class: 'ytuz-frame', ...g.frame }),
       iconFill,
+      alert,
     ]);
+  }
+
+  // True when detection found black bars and zooming would visibly help on
+  // this screen (judged by the screen's shape, so it works outside fullscreen).
+  function barsWorthZooming() {
+    const video = getVideo();
+    if (!state.detectedRatio || !video?.videoWidth) return false;
+    const fileRatio = video.videoWidth / video.videoHeight;
+    const screenRatio = screen.width / screen.height;
+    return Math.min(screenRatio, state.detectedRatio) / fileRatio > PROMPT.minGain;
   }
 
   function iconMode() {
@@ -428,7 +448,9 @@
     button.setAttribute('aria-pressed', String(state.enabled));
     button.dataset.ytuzMode = mode;
     const current = state.enabled ? getPreset().label : 'Off';
-    button.title = `Zoom: ${current} · click for ${nextClickLabel()} (z) · right-click for presets · ${detectionText}`;
+    const alert = !state.enabled && barsWorthZooming();
+    button.dataset.ytuzAlert = String(alert);
+    button.title = `${alert ? 'Black bars detected · ' : ''}Zoom: ${current} · click for ${nextClickLabel()} (z) · right-click for presets · ${detectionText}`;
     if (iconFill) {
       const w = iconGeometry.widths[mode];
       iconFill.setAttribute('x', String(iconGeometry.centre - w / 2));

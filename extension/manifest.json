@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YouTube Ultrawide Zoom",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Adds a zoom button to the YouTube player so letterboxed videos fill an ultrawide screen in fullscreen.",
   "browser_specific_settings": {
     "gecko": {
