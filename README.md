@@ -20,9 +20,8 @@ A Firefox extension that adds a zoom button to the YouTube player, so movies wit
 
 The same code also ships as a userscript: [`userscript/yt-ultrawide-zoom.user.js`](userscript/yt-ultrawide-zoom.user.js).
 
-1. Install a userscript manager:
-   - **Zen / Firefox:** [Violentmonkey](https://violentmonkey.github.io)
-   - **Chrome / Edge / Brave:** [Tampermonkey](https://www.tampermonkey.net), or Violentmonkey if an MV3 version is available for your browser. Then open `chrome://extensions` → the manager → **Details** and turn on **Allow User Scripts**. Older Chrome versions use the **Developer mode** switch instead.
+1. Install [Violentmonkey](https://violentmonkey.github.io) in each browser. It works in Zen and Firefox, and in Chrome-based browsers like Chrome, Edge, Brave and Dia. [Tampermonkey](https://www.tampermonkey.net) works too.
+   - **Chrome-based browsers:** open `chrome://extensions` → Violentmonkey → **Details** and turn on **Allow User Scripts**. Older versions use the **Developer mode** switch instead. Until you do, the manager installs fine but runs no scripts.
 2. **[Click here to install the script](https://raw.githubusercontent.com/edwardbaeg/yt-ultrawide-zoom/main/userscript/yt-ultrawide-zoom.user.js)**. The manager shows an install page. Confirm it.
 3. Refresh any open YouTube tabs.
 
