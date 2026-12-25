@@ -10,6 +10,15 @@
   if (window.__ytuzLoaded) return;
   window.__ytuzLoaded = true;
 
+  // Console logging, prefixed so it's easy to filter: type "ytuz" in the
+  // console's filter box.
+  const log = (msg) => console.log(`[ytuz] ${msg}`);
+
+  const VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version) ||
+    (globalThis.browser ?? globalThis.chrome)?.runtime?.getManifest?.().version || '?';
+  const BUILD = typeof GM_info !== 'undefined' ? 'userscript' : 'extension';
+  log(`v${VERSION} loaded (${BUILD}) on ${location.pathname}`);
+
   // `ratio` is the aspect ratio of the picture inside the video file.
   // `null` means "use the screen's (player's) own ratio".
   // `mix` scales the zoom back towards none: 0.5 stops halfway, which suits
@@ -295,7 +304,7 @@
     button.setAttribute('aria-pressed', String(state.enabled));
     button.dataset.ytuzMode = mode;
     const current = state.enabled ? getPreset().label : 'Off';
-    button.title = `Zoom: ${current} · click for ${nextClickLabel()} (z) · right-click for presets`;
+    button.title = `Zoom: ${current} · click for ${nextClickLabel()} (z) · right-click for presets · ${detectionText}`;
     if (iconFill) {
       const w = iconGeometry.widths[mode];
       iconFill.setAttribute('x', String(iconGeometry.centre - w / 2));
@@ -339,6 +348,7 @@
     if (settings) settings.after(button);
     else if (fsButton) fsButton.before(button);
     else controls.append(button);
+    log('zoom button added to the control bar');
     update();
   }
 
@@ -374,7 +384,10 @@
 
   function renderMenu() {
     if (!menu) return;
-    const items = [el('div', { class: 'ytuz-menu-title', text: 'Ultrawide zoom' })];
+    const items = [
+      el('div', { class: 'ytuz-menu-title', text: 'Ultrawide zoom' }),
+      el('div', { class: 'ytuz-menu-info', text: detectionText }),
+    ];
 
     for (const preset of PRESETS) {
       const checked = state.enabled && preset.id === state.presetId;
@@ -424,15 +437,16 @@
     menu.replaceChildren(...items);
   }
 
-  // ---------- black-bar detection (M2 spike: console logging only) ----------
+  // ---------- black-bar detection (M2 spike: reports only) ----------
   //
-  // Off unless localStorage.ytuzDebug === '1'. It doesn't run continuously:
+  // Reports what it finds in the menu, the tooltip and the console; it
+  // doesn't change the zoom yet. It doesn't run continuously:
   // a short burst of samples runs when detection starts, after a seek and
   // when a new video loads, then it goes idle. Each sample draws the frame
   // into one small, reused canvas, finds near-black rows at the top and
   // bottom, and logs the picture's aspect ratio and how long it took. While
   // the video is paused, hidden or showing an ad, the burst waits for
-  // playback instead of polling. It changes nothing on screen.
+  // playback instead of polling.
 
   const DETECT = {
     width: 64, // columns sampled per row (only averaged, so few are needed)
@@ -450,12 +464,13 @@
   let detectArmed = false; // a burst has been started for this video
   let burst = null; // { left, ratios, ms } while a burst is running
 
-  function debugEnabled() {
-    try {
-      return localStorage.getItem('ytuzDebug') === '1';
-    } catch {
-      return false;
-    }
+  let detectionText = 'Detecting…'; // shown in the menu and the tooltip
+
+  function setDetection(text) {
+    if (text === detectionText) return;
+    detectionText = text;
+    updateButton();
+    if (menu) renderMenu();
   }
 
   function sampleBars(video) {
@@ -496,23 +511,32 @@
     };
   }
 
-  function startBurst() {
-    if (!debugEnabled()) return;
+  function startBurst(why) {
     detectArmed = true;
-    burst = { left: DETECT.burstSamples, ratios: [], ms: [], waiting: null };
-    console.log(`[ytuz] detection burst started (${DETECT.burstSamples} samples)`);
+    setDetection('Detecting…');
+    burst = { left: DETECT.burstSamples, ratios: [], ms: [], blanks: 0, waiting: null };
+    log(`detection burst started: ${why} (${DETECT.burstSamples} samples, ${DETECT.intervalMs / 1000} s apart)`);
     clearTimeout(detectTimer);
     detectTimer = setTimeout(detectTick, 0);
   }
 
   function finishBurst() {
-    const { ratios, ms } = burst;
+    const { ratios, ms, blanks } = burst;
     burst = null;
-    if (!ratios.length) return;
+    const avgMs = ms.length ? ms.reduce((t, x) => t + x, 0) / ms.length : 0;
+    if (!ratios.length) {
+      setDetection(blanks ? 'Detected: frame too dark (try a seek)' : 'Detected: unclear (dark scene?)');
+      log(`burst done: no usable samples · avg ${avgMs.toFixed(2)} ms/sample`);
+      return;
+    }
     const sorted = [...ratios].sort((x, y) => x - y);
     const median = sorted[sorted.length >> 1];
-    const avgMs = ms.reduce((t, x) => t + x, 0) / ms.length;
-    console.log(`[ytuz] burst done: picture ≈ ${median.toFixed(2)} (median of ${ratios.length}) · avg ${avgMs.toFixed(2)} ms/sample`);
+    const video = getVideo();
+    const fileRatio = video?.videoWidth ? video.videoWidth / video.videoHeight : 0;
+    setDetection(Math.abs(median - fileRatio) < 0.03
+      ? `Detected: no bars (${median.toFixed(2)} : 1)`
+      : `Detected: ${median.toFixed(2)} : 1 picture`);
+    log(`burst done: picture ≈ ${median.toFixed(2)} (median of ${ratios.length}) · avg ${avgMs.toFixed(2)} ms/sample`);
   }
 
   // Not ready to sample right now? Then wait: the 'playing' and
@@ -529,33 +553,31 @@
 
   function detectTick() {
     detectTimer = 0;
-    if (!burst) return;
-    if (!debugEnabled()) {
-      burst = null;
-      return;
-    }
-    if (detectBlocked) return;
+    if (!burst || detectBlocked) return;
     const video = getVideo();
     const reason = waitReason(video);
     if (reason) {
       // Log each new reason once; the 'playing' and 'visibilitychange'
       // handlers resume the burst. An ad or a slow start gets re-checked.
-      if (burst.waiting !== reason) console.log(`[ytuz] waiting: ${reason}`);
+      if (burst.waiting !== reason) log(`waiting: ${reason}`);
       burst.waiting = reason;
+      setDetection(`Detection waiting: ${reason}`);
       if (reason === 'ad playing' || reason === 'video not ready' || reason === 'no video element') {
         detectTimer = setTimeout(detectTick, DETECT.intervalMs);
       }
       return;
     }
     burst.waiting = null;
+    setDetection('Detecting…');
     try {
       const r = sampleBars(video);
       const file = `${video.videoWidth}×${video.videoHeight} (${(video.videoWidth / video.videoHeight).toFixed(2)})`;
       if (r.blank) {
-        console.log(`[ytuz] file ${file} · frame all black (dark scene or DRM) · ${r.ms.toFixed(2)} ms`);
+        log(`file ${file} · frame all black (dark scene or DRM) · ${r.ms.toFixed(2)} ms`);
+        burst.blanks += 1;
       } else {
-        console.log(
-          `[ytuz] file ${file} · bars ${r.topBar}/${r.bottomBar} of ${DETECT.height} rows` +
+        log(
+          `file ${file} · bars ${r.topBar}/${r.bottomBar} of ${DETECT.height} rows` +
           `${r.symmetric ? '' : ' (uneven: ignore)'} · picture ≈ ${r.ratio.toFixed(2)} · ${r.ms.toFixed(2)} ms`,
         );
         if (r.symmetric) burst.ratios.push(r.ratio);
@@ -565,6 +587,7 @@
       detectBlocked = true; // don't retry until the next video
       burst = null;
       console.warn(`[ytuz] cannot read video pixels: ${err.name}: ${err.message}`);
+      setDetection(`Detection blocked: ${err.name}`);
       return;
     }
     burst.left -= 1;
@@ -582,9 +605,10 @@
     // Let go of a player YouTube replaced, so it can be garbage-collected.
     if (player) resizeObserver.unobserve(player);
     player = next;
+    log('player found');
     player.addEventListener('loadedmetadata', () => update(), true);
     // Media events don't bubble, so listen in the capture phase.
-    player.addEventListener('seeked', () => detectArmed && startBurst(), true);
+    player.addEventListener('seeked', () => detectArmed && startBurst('seek'), true);
     player.addEventListener('playing', resumeBurst, true);
     resizeObserver.observe(player);
   }
@@ -596,13 +620,13 @@
     if (!found) return;
     if (found !== player) attachPlayer(found);
     injectButton();
-    if (!detectArmed && debugEnabled()) startBurst();
-    else if (detectArmed && !debugEnabled()) detectArmed = false;
+    if (!detectArmed) startBurst(state.videoId ? `video ${state.videoId}` : 'player found');
     const video = getVideo();
     if (video && video !== observedVideo) {
       if (observedVideo) resizeObserver.unobserve(observedVideo);
       resizeObserver.observe(video);
       observedVideo = video;
+      log('video element found');
       update();
     }
   }
@@ -611,6 +635,7 @@
     const id = currentVideoId();
     if (id !== state.videoId) {
       state.videoId = id;
+      log(`new video: ${id ?? '(none)'}`);
       resetForNewVideo();
     }
     ensure();

@@ -73,20 +73,9 @@ Release Firefox only keeps signed extensions installed. Signing as **unlisted** 
 
 ## Black-bar detection (M2, in progress)
 
-Automatic detection isn't wired to the zoom yet. A debug mode lets you check what it would detect. In the browser console on youtube.com:
+Automatic detection isn't wired to the zoom yet; for now it only reports what it finds. Right-click the zoom icon: the line under the menu title shows the result, such as **Detected: 2.39 : 1 picture**, **Detected: no bars**, **Detection waiting: video paused** or **Detection blocked: SecurityError**. The button's tooltip shows the same line.
 
-```js
-localStorage.ytuzDebug = '1'
-```
-
-Each time a video starts, after every seek, and when you switch videos, it takes 5 samples one second apart, then goes idle. It logs lines like:
-
-```
-[ytuz] file 1920×1080 (1.78) · bars 18/18 of 144 rows · picture ≈ 2.37 · 0.4 ms
-[ytuz] burst done: picture ≈ 2.37 (median of 5) · avg 0.4 ms/sample
-```
-
-Turn it off with `localStorage.removeItem('ytuzDebug')`.
+Detection doesn't run continuously. It takes 5 samples, one second apart, when a video starts, after a seek and when you switch videos, then goes idle. Each sample costs well under a millisecond on a typical machine. Details, including per-sample timing, are logged to the browser console with the prefix `[ytuz]`.
 
 ## Layout
 
