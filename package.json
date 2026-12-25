@@ -1,6 +1,6 @@
 {
   "name": "yt-ultrawide-zoom",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "description": "Firefox extension: zoom letterboxed YouTube videos to fill an ultrawide screen in fullscreen.",
   "scripts": {

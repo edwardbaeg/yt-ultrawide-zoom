@@ -274,7 +274,7 @@
     dismissed: false,
     offerUntil: 0,
     undoUntil: 0,
-    wasEligible: false,
+    mode: null, // 'offer' | 'info' | 'undo' | null
     timer: 0,
   };
 
@@ -285,7 +285,7 @@
   }
 
   function createPrompt() {
-    const icon = svg('svg', { viewBox: '0 0 24 24', width: '20', height: '20', 'aria-hidden': 'true' }, [
+    const icon = svg('svg', { viewBox: '0 0 24 24', width: '28', height: '28', 'aria-hidden': 'true' }, [
       svg('rect', { class: 'ytuz-frame', x: '2', y: '6', width: '20', height: '12', rx: '2' }),
       svg('rect', { class: 'ytuz-fill', x: '4', y: '8.5', width: '16', height: '7', rx: '1' }),
     ]);
@@ -303,6 +303,7 @@
       prompt.el.addEventListener(type, (e) => e.stopPropagation());
     }
     prompt.main.addEventListener('click', () => {
+      if (prompt.mode === 'info') return; // the notice isn't interactive
       if (Date.now() < prompt.undoUntil) {
         // Undo: back to no zoom, and don't offer again for this video.
         prompt.dismissed = true;
@@ -326,16 +327,25 @@
   function updatePrompt() {
     if (!player) return;
     const now = Date.now();
+    const fs = isFullscreen();
     const undoing = now < prompt.undoUntil && state.enabled && state.presetId === 'auto';
-    const eligible = undoing || (promptEligible() && !state.enabled);
-    if (eligible && !prompt.wasEligible && !undoing) {
-      prompt.offerUntil = Math.max(prompt.offerUntil, now + PROMPT.offerMs);
-      log(`prompt: offering zoom to ${state.detectedRatio.toFixed(2)} : 1`);
+    // In fullscreen: a button that zooms. Outside fullscreen: a notice only.
+    const offer = fs && !state.enabled && promptEligible();
+    const info = !fs && !state.enabled && !prompt.dismissed && barsWorthZooming() &&
+      !player.classList.contains('ad-showing');
+    const mode = undoing ? 'undo' : offer ? 'offer' : info ? 'info' : null;
+    if (mode && mode !== prompt.mode && mode !== 'undo') {
+      // Newly relevant (or switched between notice and button): show it for a
+      // few seconds even if the controls are hidden.
+      prompt.offerUntil = now + PROMPT.offerMs;
+      log(mode === 'offer'
+        ? `prompt: offering zoom to ${state.detectedRatio.toFixed(2)} : 1`
+        : `prompt: notice, bars detected (${state.detectedRatio.toFixed(2)} : 1)`);
     }
-    prompt.wasEligible = eligible;
+    prompt.mode = mode;
 
     const controlsShown = !player.classList.contains('ytp-autohide');
-    const visible = eligible && (undoing || controlsShown || now < prompt.offerUntil);
+    const visible = !!mode && (undoing || controlsShown || now < prompt.offerUntil);
 
     if (visible && (!prompt.el || !player.contains(prompt.el))) {
       if (!prompt.el) createPrompt();
@@ -343,10 +353,15 @@
     }
     if (prompt.el) {
       if (visible) {
-        prompt.label.textContent = undoing
+        const r = state.detectedRatio?.toFixed(2);
+        prompt.label.textContent = mode === 'undo'
           ? 'Zoomed · Undo'
-          : `Zoom to fill · ${state.detectedRatio.toFixed(2)}`;
-        prompt.close.hidden = undoing;
+          : mode === 'offer'
+            ? `Zoom to fill · ${r}`
+            : `Black bars detected · ${r} : 1 · zoom in fullscreen`;
+        prompt.close.hidden = mode !== 'offer';
+        prompt.el.classList.toggle('ytuz-info', mode === 'info');
+        prompt.main.tabIndex = mode === 'info' ? -1 : 0;
         const bar = player.querySelector('.ytp-chrome-bottom');
         prompt.el.style.bottom = `${(bar?.offsetHeight || 48) + 16}px`;
       }
@@ -356,7 +371,7 @@
     // Re-check when a timed window (offer or undo) runs out.
     clearTimeout(prompt.timer);
     const next = [prompt.offerUntil, prompt.undoUntil].filter((t) => t > now);
-    if (eligible && next.length) prompt.timer = setTimeout(updatePrompt, Math.min(...next) - now + 50);
+    if (mode && next.length) prompt.timer = setTimeout(updatePrompt, Math.min(...next) - now + 50);
   }
 
   // ---------- badge ----------
@@ -386,14 +401,14 @@
       fill: { y: 8.5, height: 7, rx: 1 },
       centre: 12,
       widths: { off: 8, half: 12, full: 16 },
-      alert: { cx: 19.5, cy: 5, r: 4.5, s: 1 }, // "bars detected" badge, top right
+      alert: { cx: 20, cy: 4.5, r: 5.5, s: 1.25 }, // "bars detected" badge, top right
     },
     36: {
       frame: { x: '7', y: '12', width: '22', height: '12', rx: '1.5' },
       fill: { y: 14.5, height: 7, rx: 1 },
       centre: 18,
       widths: { off: 9, half: 13.5, full: 18 },
-      alert: { cx: 28, cy: 11.5, r: 5, s: 1.1 },
+      alert: { cx: 28.5, cy: 11, r: 6.5, s: 1.45 },
     },
   };
   let iconGeometry = ICON_GEOMETRY[36];
@@ -416,6 +431,7 @@
     // Amber "!" badge, shown while black bars are detected and zoom is off.
     const a = g.alert;
     const alert = svg('g', { class: 'ytuz-alert' }, [
+      svg('circle', { class: 'ytuz-alert-ring', cx: String(a.cx), cy: String(a.cy), r: String(a.r) }),
       svg('circle', { cx: String(a.cx), cy: String(a.cy), r: String(a.r) }),
       svg('path', { d: `M${a.cx} ${a.cy - 2.6 * a.s}v${2.9 * a.s}` }),
       svg('circle', { class: 'ytuz-alert-dot', cx: String(a.cx), cy: String(a.cy + 2.1 * a.s), r: String(0.85 * a.s) }),

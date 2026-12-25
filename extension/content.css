@@ -67,6 +67,25 @@
   stroke-linecap: round;
 }
 
+.ytuz-alert .ytuz-alert-ring {
+  fill: none;
+  stroke: #ffb300;
+  stroke-width: 2;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Pulse three times when the badge appears. */
+.ytuz-button[data-ytuz-alert="true"] .ytuz-alert-ring {
+  animation: ytuz-pulse 1.2s ease-out 3;
+}
+
+@keyframes ytuz-pulse {
+  from { opacity: 0.9; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.4); }
+}
+
 .ytuz-alert .ytuz-alert-dot {
   fill: #1a1a1a;
   stroke: none;
@@ -169,27 +188,39 @@
 /* On-video prompt, shown when black bars are detected */
 .ytuz-prompt {
   position: absolute;
-  right: 16px;
+  left: 50%;
   z-index: 999;
   display: flex;
   align-items: stretch;
-  border-radius: 18px;
+  border-radius: 30px;
   overflow: hidden;
   background: rgba(28, 28, 28, 0.88);
   backdrop-filter: blur(8px);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
   color: #fff;
-  font: 500 15px/1 "YouTube Noto", Roboto, Arial, Helvetica, sans-serif;
+  font: 500 20px/1 "YouTube Noto", Roboto, Arial, Helvetica, sans-serif;
   opacity: 0;
-  transform: translateY(6px);
+  transform: translate(-50%, 8px);
   pointer-events: none;
   transition: opacity 200ms, transform 200ms;
 }
 
 .ytuz-prompt.ytuz-visible {
   opacity: 1;
-  transform: none;
+  transform: translate(-50%, 0);
   pointer-events: auto;
+}
+
+/* Outside fullscreen it's a notice only: clicks pass through to the video. */
+.ytuz-prompt.ytuz-info,
+.ytuz-prompt.ytuz-info.ytuz-visible {
+  pointer-events: none;
+  font-size: 17px;
+}
+
+.ytuz-prompt.ytuz-info .ytuz-prompt-main {
+  cursor: default;
+  padding: 11px 20px;
 }
 
 .ytuz-prompt button {
@@ -203,8 +234,9 @@
 .ytuz-prompt-main {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 14px;
+  gap: 12px;
+  padding: 14px 24px;
+  white-space: nowrap;
 }
 
 .ytuz-prompt-main .ytuz-frame {
@@ -218,9 +250,9 @@
 }
 
 .ytuz-prompt-close {
-  padding: 0 12px;
+  padding: 0 18px;
   border-left: 1px solid rgba(255, 255, 255, 0.15) !important;
-  font-size: 18px !important;
+  font-size: 24px !important;
   color: #ccc !important;
 }
 
