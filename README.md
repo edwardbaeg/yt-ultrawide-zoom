@@ -6,15 +6,15 @@ A Firefox extension that adds a zoom button to the YouTube player, so movies wit
 
 | Action | What it does |
 |---|---|
-| **Click** the zoom icon in the player's control bar | Turns zoom on or off, using your last preset |
+| **Click** the zoom icon in the player's control bar | Cycles **Off → Fill screen → Halfway → Off**. The icon's inner bar shows the current width: narrow (off), medium (Halfway) or full (Fill screen), and turns red while zoomed |
 | **Right-click** the icon | Opens the preset menu: Fill screen, Halfway, 2.39, 2.35, 2.00, 1.85, fine adjustment ±2% with ↺ reset, Off |
-| `z` | Turns zoom on or off |
+| `z` | Same as clicking the icon |
 | `Shift` + `z` | Cycles through the presets |
 
 - The zoom only applies in **fullscreen**. You can turn it on beforehand, and it takes effect when you go fullscreen.
 - **Fill screen** zooms until a picture with your screen's aspect ratio fills it, which suits most letterboxed movies. The number presets are for content with a different ratio.
 - **Halfway** zooms to the midpoint between no zoom and Fill screen. It suits ordinary 16:9 videos: the side bars are half as wide, and only a little is cropped from the top and bottom.
-- Zoom turns off when you open another video. Your last preset is remembered.
+- Zoom turns off when you open another video.
 - Ads are never zoomed.
 
 ## Installing as a userscript (any browser, no signing)

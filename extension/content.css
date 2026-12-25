@@ -31,28 +31,15 @@
   fill: none;
   stroke: #fff;
   stroke-width: 2;
-  transition: fill 120ms;
 }
 
-.ytuz-button .ytuz-arrows {
+.ytuz-button .ytuz-fill {
   fill: #fff;
+  transition: x 150ms ease-out, width 150ms ease-out, fill 150ms;
 }
 
-.ytuz-button .ytuz-bar {
-  stroke: #fff;
-  stroke-width: 2;
-}
-
-.ytuz-button[aria-pressed="true"] .ytuz-frame {
-  fill: rgba(255, 255, 255, 0.25);
-}
-
-.ytuz-button[aria-pressed="true"] .ytuz-arrows {
+.ytuz-button[aria-pressed="true"] .ytuz-fill {
   fill: #ff4e45;
-}
-
-.ytuz-button[aria-pressed="true"] .ytuz-bar {
-  stroke: #ff4e45;
 }
 
 /* Preset menu, styled after YouTube's settings popup */

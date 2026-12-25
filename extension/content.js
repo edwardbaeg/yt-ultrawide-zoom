@@ -10,26 +10,6 @@
   if (window.__ytuzLoaded) return;
   window.__ytuzLoaded = true;
 
-  // Storage works in both builds: the extension uses browser/chrome.storage,
-  // the userscript uses its manager's GM.* (or legacy GM_*) value store.
-  function createStore() {
-    if (typeof GM !== 'undefined' && typeof GM?.getValue === 'function') {
-      return { get: (k) => GM.getValue(k), set: (k, v) => GM.setValue(k, v) };
-    }
-    if (typeof GM_getValue === 'function') {
-      return { get: async (k) => GM_getValue(k), set: async (k, v) => GM_setValue(k, v) };
-    }
-    const api = globalThis.browser ?? globalThis.chrome;
-    if (api?.storage?.local) {
-      return {
-        get: async (k) => (await api.storage.local.get(k))?.[k],
-        set: (k, v) => api.storage.local.set({ [k]: v }),
-      };
-    }
-    return { get: async () => undefined, set: async () => {} };
-  }
-  const store = createStore();
-
   // `ratio` is the aspect ratio of the picture inside the video file.
   // `null` means "use the screen's (player's) own ratio".
   // `mix` scales the zoom back towards none: 0.5 stops halfway, which suits
@@ -60,7 +40,7 @@
 
   const state = {
     enabled: false, // zoom on for the current video
-    presetId: DEFAULT_PRESET, // last chosen preset, saved across sessions
+    presetId: DEFAULT_PRESET, // active preset while zoom is on
     fine: 1, // fine adjustment multiplier, reset per video and per preset
     videoId: null,
   };
@@ -168,20 +148,11 @@
     } else {
       player.style.removeProperty('--ytuz-scale');
     }
-    if (button) {
-      button.setAttribute('aria-pressed', String(state.enabled));
-    }
+    updateButton();
     if (menu) renderMenu();
   }
 
   // ---------- actions ----------
-
-  function save() {
-    // Storage is a nicety; zoom still works without it.
-    Promise.resolve()
-      .then(() => store.set('presetId', state.presetId))
-      .catch(() => {});
-  }
 
   function announce() {
     if (!state.enabled) {
@@ -193,17 +164,36 @@
     }
   }
 
-  function toggle() {
-    state.enabled = !state.enabled;
+  function turnOff() {
+    state.enabled = false;
     update();
     announce();
+  }
+
+  // Button click and `z`: Off → Fill screen → Halfway → Off. Any other preset
+  // (picked from the menu) goes to Off.
+  const CLICK_CYCLE = ['fill', 'half'];
+
+  function cycleClick() {
+    if (!state.enabled) {
+      selectPreset(CLICK_CYCLE[0]);
+      return;
+    }
+    const i = CLICK_CYCLE.indexOf(state.presetId);
+    if (i >= 0 && i < CLICK_CYCLE.length - 1) selectPreset(CLICK_CYCLE[i + 1]);
+    else turnOff();
+  }
+
+  function nextClickLabel() {
+    if (!state.enabled) return getPreset(CLICK_CYCLE[0]).label;
+    const i = CLICK_CYCLE.indexOf(state.presetId);
+    return i >= 0 && i < CLICK_CYCLE.length - 1 ? getPreset(CLICK_CYCLE[i + 1]).label : 'Off';
   }
 
   function selectPreset(id) {
     state.presetId = getPreset(id).id;
     state.fine = 1;
     state.enabled = true;
-    save();
     update();
     announce();
   }
@@ -250,27 +240,65 @@
 
   // ---------- control-bar button ----------
 
-  // Match the neighbouring buttons' icons: YouTube's newer control bar uses
-  // fixed-size 24x24 icons, the classic one 36x36 icons that fill the button.
+  // The icon is a screen outline with a bar showing how wide the video is:
+  // narrow when off, medium for Halfway, full width for Fill screen (and for
+  // the other presets). Sizes match the neighbouring buttons: YouTube's newer
+  // control bar uses fixed 24x24 icons, the classic one 36x36 icons that fill
+  // the button.
+  const ICON_GEOMETRY = {
+    24: {
+      frame: { x: '2', y: '6', width: '20', height: '12', rx: '2' },
+      fill: { y: 8.5, height: 7, rx: 1 },
+      centre: 12,
+      widths: { off: 8, half: 12, full: 16 },
+    },
+    36: {
+      frame: { x: '7', y: '12', width: '22', height: '12', rx: '1.5' },
+      fill: { y: 14.5, height: 7, rx: 1 },
+      centre: 18,
+      widths: { off: 9, half: 13.5, full: 18 },
+    },
+  };
+  let iconGeometry = ICON_GEOMETRY[36];
+  let iconFill = null;
+
   function createIcon() {
     const ref = player?.querySelector(`${SEL.settingsButton} svg, ${SEL.fullscreenButton} svg`);
-    if (ref?.getAttribute('viewBox') === '0 0 24 24') {
-      return svg('svg', {
-        viewBox: '0 0 24 24',
-        width: ref.getAttribute('width') || '24',
-        height: ref.getAttribute('height') || '24',
-        'aria-hidden': 'true',
-      }, [
-        svg('rect', { class: 'ytuz-frame', x: '2', y: '6', width: '20', height: '12', rx: '2' }),
-        svg('path', { class: 'ytuz-arrows', d: 'M5 12l3-3v6z M19 12l-3-3v6z' }),
-        svg('path', { class: 'ytuz-bar', d: 'M8 12h8' }),
-      ]);
-    }
-    return svg('svg', { viewBox: '0 0 36 36', width: '100%', height: '100%', 'aria-hidden': 'true' }, [
-      svg('rect', { class: 'ytuz-frame', x: '7', y: '12', width: '22', height: '12', rx: '1.5' }),
-      svg('path', { class: 'ytuz-arrows', d: 'M10 18l3.5-3.5v7z M26 18l-3.5-3.5v7z' }),
-      svg('path', { class: 'ytuz-bar', d: 'M13 18h10' }),
+    const modern = ref?.getAttribute('viewBox') === '0 0 24 24';
+    iconGeometry = ICON_GEOMETRY[modern ? 24 : 36];
+    const g = iconGeometry;
+    iconFill = svg('rect', {
+      class: 'ytuz-fill',
+      y: String(g.fill.y),
+      height: String(g.fill.height),
+      rx: String(g.fill.rx),
+    });
+    const attrs = modern
+      ? { viewBox: '0 0 24 24', width: ref.getAttribute('width') || '24', height: ref.getAttribute('height') || '24' }
+      : { viewBox: '0 0 36 36', width: '100%', height: '100%' };
+    return svg('svg', { ...attrs, 'aria-hidden': 'true' }, [
+      svg('rect', { class: 'ytuz-frame', ...g.frame }),
+      iconFill,
     ]);
+  }
+
+  function iconMode() {
+    if (!state.enabled) return 'off';
+    return state.presetId === 'half' ? 'half' : 'full';
+  }
+
+  function updateButton() {
+    if (!button) return;
+    const mode = iconMode();
+    button.setAttribute('aria-pressed', String(state.enabled));
+    button.dataset.ytuzMode = mode;
+    const current = state.enabled ? getPreset().label : 'Off';
+    button.title = `Zoom: ${current} · click for ${nextClickLabel()} (z) · right-click for presets`;
+    if (iconFill) {
+      const w = iconGeometry.widths[mode];
+      iconFill.setAttribute('x', String(iconGeometry.centre - w / 2));
+      iconFill.setAttribute('width', String(w));
+    }
   }
 
   function createButton() {
@@ -278,7 +306,6 @@
     const b = el('button', {
       class: 'ytp-button ytuz-button',
       type: 'button',
-      title: 'Ultrawide zoom (z) · right-click for presets',
       'aria-label': 'Ultrawide zoom',
       'aria-pressed': 'false',
       'aria-haspopup': 'menu',
@@ -286,7 +313,7 @@
 
     b.addEventListener('click', (e) => {
       e.stopPropagation();
-      toggle();
+      cycleClick();
     });
     b.addEventListener('contextmenu', (e) => {
       // Keep YouTube's own right-click menu from opening.
@@ -385,7 +412,7 @@
       role: 'menuitemradio',
       'aria-checked': String(!state.enabled),
       onclick: () => {
-        if (state.enabled) toggle();
+        if (state.enabled) turnOff();
       },
     }, [
       el('span', { class: 'ytuz-check', text: state.enabled ? '' : '✓' }),
@@ -453,20 +480,13 @@
     e.preventDefault();
     e.stopPropagation();
     if (e.shiftKey) cyclePreset();
-    else toggle();
+    else cycleClick();
   }, true);
 
   window.addEventListener('resize', () => positionMenu());
 
   // Start up.
   state.videoId = currentVideoId();
-  Promise.resolve()
-    .then(() => store.get('presetId'))
-    .then((saved) => {
-      if (saved) state.presetId = getPreset(saved).id;
-      update();
-    })
-    .catch(() => {}); // falls back to the default preset
   ensure();
   setInterval(ensure, 1000);
 })();

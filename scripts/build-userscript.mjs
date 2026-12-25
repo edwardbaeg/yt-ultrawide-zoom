@@ -22,10 +22,6 @@ const header = `// ==UserScript==
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @noframes
-// @grant        GM.getValue
-// @grant        GM.setValue
-// @grant        GM_getValue
-// @grant        GM_setValue
 // @grant        GM_addStyle
 // @updateURL    ${RAW_URL}
 // @downloadURL  ${RAW_URL}

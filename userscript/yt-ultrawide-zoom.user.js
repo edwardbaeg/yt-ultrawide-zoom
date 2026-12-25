@@ -1,15 +1,11 @@
 // ==UserScript==
 // @name         YouTube Ultrawide Zoom
 // @namespace    https://github.com/edwardbaeg/yt-ultrawide-zoom
-// @version      0.3.0
+// @version      0.4.0
 // @description  Adds a zoom button to the YouTube player so letterboxed videos fill an ultrawide screen in fullscreen.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @noframes
-// @grant        GM.getValue
-// @grant        GM.setValue
-// @grant        GM_getValue
-// @grant        GM_setValue
 // @grant        GM_addStyle
 // @updateURL    https://raw.githubusercontent.com/edwardbaeg/yt-ultrawide-zoom/main/userscript/yt-ultrawide-zoom.user.js
 // @downloadURL  https://raw.githubusercontent.com/edwardbaeg/yt-ultrawide-zoom/main/userscript/yt-ultrawide-zoom.user.js
@@ -19,7 +15,7 @@
 // extension/content.css, then run `npm run build:userscript`.
 
 (() => {
-  const css = "/* YouTube Ultrawide Zoom: all classes are prefixed ytuz- */\n\n/* The zoom itself. It applies only in fullscreen and never during ads.\n   !important beats the inline styles YouTube writes on the video element. */\n#movie_player.ytuz-on.ytuz-fs:not(.ad-showing) video.html5-main-video {\n  transform: scale(var(--ytuz-scale, 1)) !important;\n  transform-origin: center center !important;\n}\n\n#movie_player.ytuz-fs video.html5-main-video {\n  transition: transform 160ms ease-out;\n}\n\n#movie_player.ytuz-on {\n  overflow: hidden;\n}\n\n/* Control-bar button */\n.ytuz-button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  vertical-align: top;\n}\n\n.ytuz-button svg {\n  pointer-events: none;\n}\n\n.ytuz-button .ytuz-frame {\n  fill: none;\n  stroke: #fff;\n  stroke-width: 2;\n  transition: fill 120ms;\n}\n\n.ytuz-button .ytuz-arrows {\n  fill: #fff;\n}\n\n.ytuz-button .ytuz-bar {\n  stroke: #fff;\n  stroke-width: 2;\n}\n\n.ytuz-button[aria-pressed=\"true\"] .ytuz-frame {\n  fill: rgba(255, 255, 255, 0.25);\n}\n\n.ytuz-button[aria-pressed=\"true\"] .ytuz-arrows {\n  fill: #ff4e45;\n}\n\n.ytuz-button[aria-pressed=\"true\"] .ytuz-bar {\n  stroke: #ff4e45;\n}\n\n/* Preset menu, styled after YouTube's settings popup */\n.ytuz-menu {\n  position: absolute;\n  z-index: 1000;\n  min-width: 220px;\n  padding: 8px 0;\n  border-radius: 12px;\n  background: rgba(28, 28, 28, 0.97);\n  backdrop-filter: blur(12px);\n  color: #eee;\n  font: 500 14px/1.2 \"YouTube Noto\", Roboto, Arial, Helvetica, sans-serif;\n  text-shadow: 0 0 2px rgba(0, 0, 0, 0.5);\n  user-select: none;\n}\n\n.ytuz-menu-title {\n  padding: 6px 16px 10px;\n  color: #aaa;\n  font-size: 12px;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n}\n\n.ytuz-menu-item,\n.ytuz-menu-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  box-sizing: border-box;\n  padding: 9px 16px;\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n}\n\n.ytuz-menu-item {\n  cursor: pointer;\n}\n\n.ytuz-menu-item:hover,\n.ytuz-menu-item:focus-visible {\n  background: rgba(255, 255, 255, 0.1);\n  outline: none;\n}\n\n.ytuz-check {\n  display: inline-block;\n  width: 16px;\n  text-align: center;\n}\n\n.ytuz-fine-label {\n  flex: 1;\n}\n\n.ytuz-fine-value {\n  min-width: 44px;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n}\n\n.ytuz-step {\n  width: 28px;\n  height: 28px;\n  border: 0;\n  border-radius: 50%;\n  background: rgba(255, 255, 255, 0.12);\n  color: inherit;\n  font: inherit;\n  font-size: 16px;\n  line-height: 1;\n  cursor: pointer;\n}\n\n.ytuz-step:disabled {\n  opacity: 0.35;\n  cursor: default;\n}\n\n.ytuz-step:not(:disabled):hover,\n.ytuz-step:not(:disabled):focus-visible {\n  background: rgba(255, 255, 255, 0.25);\n  outline: none;\n}\n\n/* Brief on-screen badge, like YouTube's volume indicator */\n.ytuz-badge {\n  position: absolute;\n  top: 10%;\n  left: 50%;\n  z-index: 1000;\n  transform: translateX(-50%);\n  padding: 10px 18px;\n  border-radius: 6px;\n  background: rgba(0, 0, 0, 0.65);\n  color: #fff;\n  font: 500 18px/1.2 \"YouTube Noto\", Roboto, Arial, Helvetica, sans-serif;\n  white-space: nowrap;\n  pointer-events: none;\n  opacity: 0;\n  transition: opacity 200ms;\n}\n\n.ytuz-badge.ytuz-visible {\n  opacity: 1;\n}\n";
+  const css = "/* YouTube Ultrawide Zoom: all classes are prefixed ytuz- */\n\n/* The zoom itself. It applies only in fullscreen and never during ads.\n   !important beats the inline styles YouTube writes on the video element. */\n#movie_player.ytuz-on.ytuz-fs:not(.ad-showing) video.html5-main-video {\n  transform: scale(var(--ytuz-scale, 1)) !important;\n  transform-origin: center center !important;\n}\n\n#movie_player.ytuz-fs video.html5-main-video {\n  transition: transform 160ms ease-out;\n}\n\n#movie_player.ytuz-on {\n  overflow: hidden;\n}\n\n/* Control-bar button */\n.ytuz-button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  vertical-align: top;\n}\n\n.ytuz-button svg {\n  pointer-events: none;\n}\n\n.ytuz-button .ytuz-frame {\n  fill: none;\n  stroke: #fff;\n  stroke-width: 2;\n}\n\n.ytuz-button .ytuz-fill {\n  fill: #fff;\n  transition: x 150ms ease-out, width 150ms ease-out, fill 150ms;\n}\n\n.ytuz-button[aria-pressed=\"true\"] .ytuz-fill {\n  fill: #ff4e45;\n}\n\n/* Preset menu, styled after YouTube's settings popup */\n.ytuz-menu {\n  position: absolute;\n  z-index: 1000;\n  min-width: 220px;\n  padding: 8px 0;\n  border-radius: 12px;\n  background: rgba(28, 28, 28, 0.97);\n  backdrop-filter: blur(12px);\n  color: #eee;\n  font: 500 14px/1.2 \"YouTube Noto\", Roboto, Arial, Helvetica, sans-serif;\n  text-shadow: 0 0 2px rgba(0, 0, 0, 0.5);\n  user-select: none;\n}\n\n.ytuz-menu-title {\n  padding: 6px 16px 10px;\n  color: #aaa;\n  font-size: 12px;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n}\n\n.ytuz-menu-item,\n.ytuz-menu-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  box-sizing: border-box;\n  padding: 9px 16px;\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n}\n\n.ytuz-menu-item {\n  cursor: pointer;\n}\n\n.ytuz-menu-item:hover,\n.ytuz-menu-item:focus-visible {\n  background: rgba(255, 255, 255, 0.1);\n  outline: none;\n}\n\n.ytuz-check {\n  display: inline-block;\n  width: 16px;\n  text-align: center;\n}\n\n.ytuz-fine-label {\n  flex: 1;\n}\n\n.ytuz-fine-value {\n  min-width: 44px;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n}\n\n.ytuz-step {\n  width: 28px;\n  height: 28px;\n  border: 0;\n  border-radius: 50%;\n  background: rgba(255, 255, 255, 0.12);\n  color: inherit;\n  font: inherit;\n  font-size: 16px;\n  line-height: 1;\n  cursor: pointer;\n}\n\n.ytuz-step:disabled {\n  opacity: 0.35;\n  cursor: default;\n}\n\n.ytuz-step:not(:disabled):hover,\n.ytuz-step:not(:disabled):focus-visible {\n  background: rgba(255, 255, 255, 0.25);\n  outline: none;\n}\n\n/* Brief on-screen badge, like YouTube's volume indicator */\n.ytuz-badge {\n  position: absolute;\n  top: 10%;\n  left: 50%;\n  z-index: 1000;\n  transform: translateX(-50%);\n  padding: 10px 18px;\n  border-radius: 6px;\n  background: rgba(0, 0, 0, 0.65);\n  color: #fff;\n  font: 500 18px/1.2 \"YouTube Noto\", Roboto, Arial, Helvetica, sans-serif;\n  white-space: nowrap;\n  pointer-events: none;\n  opacity: 0;\n  transition: opacity 200ms;\n}\n\n.ytuz-badge.ytuz-visible {\n  opacity: 1;\n}\n";
   if (typeof GM_addStyle === 'function') {
     GM_addStyle(css);
   } else {
@@ -40,26 +36,6 @@
 
   if (window.__ytuzLoaded) return;
   window.__ytuzLoaded = true;
-
-  // Storage works in both builds: the extension uses browser/chrome.storage,
-  // the userscript uses its manager's GM.* (or legacy GM_*) value store.
-  function createStore() {
-    if (typeof GM !== 'undefined' && typeof GM?.getValue === 'function') {
-      return { get: (k) => GM.getValue(k), set: (k, v) => GM.setValue(k, v) };
-    }
-    if (typeof GM_getValue === 'function') {
-      return { get: async (k) => GM_getValue(k), set: async (k, v) => GM_setValue(k, v) };
-    }
-    const api = globalThis.browser ?? globalThis.chrome;
-    if (api?.storage?.local) {
-      return {
-        get: async (k) => (await api.storage.local.get(k))?.[k],
-        set: (k, v) => api.storage.local.set({ [k]: v }),
-      };
-    }
-    return { get: async () => undefined, set: async () => {} };
-  }
-  const store = createStore();
 
   // `ratio` is the aspect ratio of the picture inside the video file.
   // `null` means "use the screen's (player's) own ratio".
@@ -91,7 +67,7 @@
 
   const state = {
     enabled: false, // zoom on for the current video
-    presetId: DEFAULT_PRESET, // last chosen preset, saved across sessions
+    presetId: DEFAULT_PRESET, // active preset while zoom is on
     fine: 1, // fine adjustment multiplier, reset per video and per preset
     videoId: null,
   };
@@ -199,20 +175,11 @@
     } else {
       player.style.removeProperty('--ytuz-scale');
     }
-    if (button) {
-      button.setAttribute('aria-pressed', String(state.enabled));
-    }
+    updateButton();
     if (menu) renderMenu();
   }
 
   // ---------- actions ----------
-
-  function save() {
-    // Storage is a nicety; zoom still works without it.
-    Promise.resolve()
-      .then(() => store.set('presetId', state.presetId))
-      .catch(() => {});
-  }
 
   function announce() {
     if (!state.enabled) {
@@ -224,17 +191,36 @@
     }
   }
 
-  function toggle() {
-    state.enabled = !state.enabled;
+  function turnOff() {
+    state.enabled = false;
     update();
     announce();
+  }
+
+  // Button click and `z`: Off → Fill screen → Halfway → Off. Any other preset
+  // (picked from the menu) goes to Off.
+  const CLICK_CYCLE = ['fill', 'half'];
+
+  function cycleClick() {
+    if (!state.enabled) {
+      selectPreset(CLICK_CYCLE[0]);
+      return;
+    }
+    const i = CLICK_CYCLE.indexOf(state.presetId);
+    if (i >= 0 && i < CLICK_CYCLE.length - 1) selectPreset(CLICK_CYCLE[i + 1]);
+    else turnOff();
+  }
+
+  function nextClickLabel() {
+    if (!state.enabled) return getPreset(CLICK_CYCLE[0]).label;
+    const i = CLICK_CYCLE.indexOf(state.presetId);
+    return i >= 0 && i < CLICK_CYCLE.length - 1 ? getPreset(CLICK_CYCLE[i + 1]).label : 'Off';
   }
 
   function selectPreset(id) {
     state.presetId = getPreset(id).id;
     state.fine = 1;
     state.enabled = true;
-    save();
     update();
     announce();
   }
@@ -281,27 +267,65 @@
 
   // ---------- control-bar button ----------
 
-  // Match the neighbouring buttons' icons: YouTube's newer control bar uses
-  // fixed-size 24x24 icons, the classic one 36x36 icons that fill the button.
+  // The icon is a screen outline with a bar showing how wide the video is:
+  // narrow when off, medium for Halfway, full width for Fill screen (and for
+  // the other presets). Sizes match the neighbouring buttons: YouTube's newer
+  // control bar uses fixed 24x24 icons, the classic one 36x36 icons that fill
+  // the button.
+  const ICON_GEOMETRY = {
+    24: {
+      frame: { x: '2', y: '6', width: '20', height: '12', rx: '2' },
+      fill: { y: 8.5, height: 7, rx: 1 },
+      centre: 12,
+      widths: { off: 8, half: 12, full: 16 },
+    },
+    36: {
+      frame: { x: '7', y: '12', width: '22', height: '12', rx: '1.5' },
+      fill: { y: 14.5, height: 7, rx: 1 },
+      centre: 18,
+      widths: { off: 9, half: 13.5, full: 18 },
+    },
+  };
+  let iconGeometry = ICON_GEOMETRY[36];
+  let iconFill = null;
+
   function createIcon() {
     const ref = player?.querySelector(`${SEL.settingsButton} svg, ${SEL.fullscreenButton} svg`);
-    if (ref?.getAttribute('viewBox') === '0 0 24 24') {
-      return svg('svg', {
-        viewBox: '0 0 24 24',
-        width: ref.getAttribute('width') || '24',
-        height: ref.getAttribute('height') || '24',
-        'aria-hidden': 'true',
-      }, [
-        svg('rect', { class: 'ytuz-frame', x: '2', y: '6', width: '20', height: '12', rx: '2' }),
-        svg('path', { class: 'ytuz-arrows', d: 'M5 12l3-3v6z M19 12l-3-3v6z' }),
-        svg('path', { class: 'ytuz-bar', d: 'M8 12h8' }),
-      ]);
-    }
-    return svg('svg', { viewBox: '0 0 36 36', width: '100%', height: '100%', 'aria-hidden': 'true' }, [
-      svg('rect', { class: 'ytuz-frame', x: '7', y: '12', width: '22', height: '12', rx: '1.5' }),
-      svg('path', { class: 'ytuz-arrows', d: 'M10 18l3.5-3.5v7z M26 18l-3.5-3.5v7z' }),
-      svg('path', { class: 'ytuz-bar', d: 'M13 18h10' }),
+    const modern = ref?.getAttribute('viewBox') === '0 0 24 24';
+    iconGeometry = ICON_GEOMETRY[modern ? 24 : 36];
+    const g = iconGeometry;
+    iconFill = svg('rect', {
+      class: 'ytuz-fill',
+      y: String(g.fill.y),
+      height: String(g.fill.height),
+      rx: String(g.fill.rx),
+    });
+    const attrs = modern
+      ? { viewBox: '0 0 24 24', width: ref.getAttribute('width') || '24', height: ref.getAttribute('height') || '24' }
+      : { viewBox: '0 0 36 36', width: '100%', height: '100%' };
+    return svg('svg', { ...attrs, 'aria-hidden': 'true' }, [
+      svg('rect', { class: 'ytuz-frame', ...g.frame }),
+      iconFill,
     ]);
+  }
+
+  function iconMode() {
+    if (!state.enabled) return 'off';
+    return state.presetId === 'half' ? 'half' : 'full';
+  }
+
+  function updateButton() {
+    if (!button) return;
+    const mode = iconMode();
+    button.setAttribute('aria-pressed', String(state.enabled));
+    button.dataset.ytuzMode = mode;
+    const current = state.enabled ? getPreset().label : 'Off';
+    button.title = `Zoom: ${current} · click for ${nextClickLabel()} (z) · right-click for presets`;
+    if (iconFill) {
+      const w = iconGeometry.widths[mode];
+      iconFill.setAttribute('x', String(iconGeometry.centre - w / 2));
+      iconFill.setAttribute('width', String(w));
+    }
   }
 
   function createButton() {
@@ -309,7 +333,6 @@
     const b = el('button', {
       class: 'ytp-button ytuz-button',
       type: 'button',
-      title: 'Ultrawide zoom (z) · right-click for presets',
       'aria-label': 'Ultrawide zoom',
       'aria-pressed': 'false',
       'aria-haspopup': 'menu',
@@ -317,7 +340,7 @@
 
     b.addEventListener('click', (e) => {
       e.stopPropagation();
-      toggle();
+      cycleClick();
     });
     b.addEventListener('contextmenu', (e) => {
       // Keep YouTube's own right-click menu from opening.
@@ -416,7 +439,7 @@
       role: 'menuitemradio',
       'aria-checked': String(!state.enabled),
       onclick: () => {
-        if (state.enabled) toggle();
+        if (state.enabled) turnOff();
       },
     }, [
       el('span', { class: 'ytuz-check', text: state.enabled ? '' : '✓' }),
@@ -484,20 +507,13 @@
     e.preventDefault();
     e.stopPropagation();
     if (e.shiftKey) cyclePreset();
-    else toggle();
+    else cycleClick();
   }, true);
 
   window.addEventListener('resize', () => positionMenu());
 
   // Start up.
   state.videoId = currentVideoId();
-  Promise.resolve()
-    .then(() => store.get('presetId'))
-    .then((saved) => {
-      if (saved) state.presetId = getPreset(saved).id;
-      update();
-    })
-    .catch(() => {}); // falls back to the default preset
   ensure();
   setInterval(ensure, 1000);
 })();
